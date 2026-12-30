@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(mudawwin C)
+add_library(mudawwin SHARED jni.c)
+target_include_directories(mudawwin PRIVATE ${CMAKE_SOURCE_DIR}/../../../../engine/include)
+target_link_libraries(mudawwin ${CMAKE_SOURCE_DIR}/../../../../engine/target/aarch64-linux-android/release/libtinyasr.a m dl log)
+target_link_options(mudawwin PRIVATE -Wl,-z,max-page-size=16384)
