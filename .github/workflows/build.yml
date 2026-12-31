@@ -45,7 +45,7 @@ jobs:
           api-level: 30
           arch: x86_64
           ram-size: 3072M
-          script: gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d | grep -E "MUDAWWIN|AndroidRuntime|TestRunner|Transformer" | tail -90; exit 1)
+          script: bash ci/test.sh
       - name: Build
         env: { KS_PASS: "${{ secrets.KS_PASS }}" }
         run: |

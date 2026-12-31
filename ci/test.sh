@@ -1,0 +1,11 @@
+#!/bin/bash
+adb logcat -G 16M
+if gradle --no-daemon connectedDebugAndroidTest > gradle.log 2>&1; then code=0; else code=1; fi
+adb logcat -d > logcat.log
+note() { local m; m=$(head -c 3800 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'); echo "::$1 title=$2::$m"; }
+grep -E "MUDAWWIN" logcat.log | cut -c32-400 | tail -30 | note notice app
+if [ $code != 0 ]; then
+  cat app/build/outputs/androidTest-results/connected/debug/*.xml 2>/dev/null | grep -A12 "<failure" | note error test
+  grep -E -A14 "FATAL EXCEPTION|Fatal signal|ExportException|went wrong|error:" logcat.log gradle.log | cut -c1-250 | head -40 | note error crash
+fi
+exit $code
