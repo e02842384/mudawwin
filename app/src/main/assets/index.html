@@ -18,7 +18,7 @@ small{color:#aaa}#status{font-size:13px;min-height:17px;color:#ccc}
 #cues textarea{width:100%;resize:none;margin:4px 0 10px}
 [hidden]{display:none!important}
 </style>
-<header><h1>مدوّن <small>كابشن تلقائي</small></h1><button id="subBtn" onclick="openSub()">★ اشتراك</button></header>
+<header><h1>مدوّن <small>كابشن تلقائي</small></h1></header>
 <div class="row"><button id="lb" onclick="openLangs()">🌐 تلقائي</button><button onclick="openModels()">⬇ الموديلات</button></div>
 <button class="main" id="file" onclick="pick()">＋ اختار فيديو</button>
 <div id="status"></div>
@@ -46,7 +46,6 @@ const PACKS={ar:['ar,ar-EG,ar-Levantine,ar-Gulf,ar-IQ,ar-MA,ar-DZ,ar-TN,ar-LY,ar
 Object.assign(PACKS,{'en-es-it-pt':['en,es,it,pt',31],'en-ru-uk':['en,ru,uk',32],'fr-de':['fr,de',31],'tr-az':['tr,az',30],'hi-mr-ur':['hi,hi-Deva,mr,mr-Deva,ur',30],'en-fa':['en,fa',29],'en-km':['en,km',29],'bg-sr-hr-bs-sl-mk':['bg,sr,sr_latn,hr,bs,sl,mk',35],'gu-bn-pa-si-or-as':['gu,bn,pa,si,or,as',37],'hu-fi-et':['hu,fi,et',36],'id-ms':['id,ms',30],ja:['ja,ja-Hira,ja-Kana',37],'ka-hy':['ka,hy',35],'kk-ky':['kk,ky',36],ku:['ku-Kurmanji,ku-Sorani',35],'lt-lv':['lt,lv',35],'nl-sv-no-da-is-af':['nl,sv,no-Bokmål,no-Nynorsk,da,is,af',37],'pl-cs-sk':['pl,cs,sk',30],'ro-sq':['ro,sq',35],'ta-te-kn-ml':['ta,te,kn,ml',37],'tt-ba':['tt,ba',36],uz:['en,uz-Latn,uz-Cyrl',33],zh:['zh-Hans,zh-Hant',36]});
 const $=id=>document.getElementById(id),v=$('v'),cv=$('cv'),cx=cv.getContext('2d'),say=t=>$('status').textContent=t;
 window.onerror=m=>say('خطأ: '+m);
-const CONTACT='تواصل مع صاحب التطبيق وابعتله كود جهازك';
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,x){try{localStorage.setItem(k,x)}catch(e){}}};
 const FONTS={cairo:'القاهرة',tajawal:'تجوال',almarai:'المراعي',amiri:'أميري',reemkufi:'ريم كوفي',lalezar:'لاله زار',changa:'تشانجا',elmessiri:'المسيري',marhey:'مرحى',arefruqaa:'رقعة',lemonada:'ليمونادة',mada:'مدى',markazitext:'مركزي',harmattan:'هرمتان',lateef:'لطيف',rakkas:'رقاص',katibeh:'كاتبة',baloobhaijaan2:'بالو',ibmplexsansarabic:'IBM Plex',notokufiarabic:'نوتو كوفي',notonaskharabic:'نوتو نسخ',vibes:'Vibes',mirza:'ميرزا',jomhuria:'جمهورية',blaka:'بلاكا',kufam:'كوفام',readexpro:'Readex',alexandria:'الإسكندرية',rubik:'Rubik',mukta:'Mukta',poppins:'Poppins',montserrat:'Montserrat',oswald:'Oswald',bebasneue:'Bebas Neue',anton:'Anton'};
 document.head.appendChild(document.createElement('style')).textContent=Object.keys(FONTS).map(f=>`@font-face{font-family:${f};src:url(fonts/${f}.ttf)}`).join('');
@@ -58,8 +57,8 @@ function langMap(){const m={};have().forEach(p=>PACKS[p][0].split(',').forEach(c
 function choice(){const m=langMap(),keys=Object.keys(m);if(!keys.length)return null;if(S.lang!='auto'&&m[S.lang])return JSON.stringify({lang:S.lang,pack:m[S.lang]});
  const cands={};keys.filter(c=>!/^ar-|_|Deva|Hira|Kana|Hant/.test(c)).forEach(c=>cands[c]=m[c]);return JSON.stringify({lang:'auto',cands})}
 function label(){$('lb').textContent='🌐 '+(S.lang!='auto'&&langMap()[S.lang]?name(S.lang):'تلقائي')}
-function open_(m){mode=m;$('q').value='';$('q').hidden=m=='sub';$('sheet').hidden=false;refill()}
-const openLangs=()=>open_('langs'),openModels=()=>open_('models'),openFonts=()=>open_('fonts'),openSub=()=>open_('sub');
+function open_(m){mode=m;$('q').value='';$('sheet').hidden=false;refill()}
+const openLangs=()=>open_('langs'),openModels=()=>open_('models'),openFonts=()=>open_('fonts');
 function back(){if($('sheet').hidden)return false;$('sheet').hidden=true;return true}
 const norm=s=>s.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
 const EN=c=>{try{return new Intl.DisplayNames(['en'],{type:'language'}).of(c.split(/[-_]/)[0])}catch(e){return c}};
@@ -71,9 +70,7 @@ function refill(){const q=norm($('q').value.trim()),hit=s=>norm(s).includes(q);l
  if(mode=='langs'){for(const c of ['auto',...Object.keys(langMap())]){const n=c=='auto'?'تلقائي':name(c);if(hit(n+' '+c+' '+(c=='auto'?'auto':EN(c))))h+=`<button class="${S.lang==c?'on':''}" onclick="S.lang='${c}';changed();label();back()">${n}</button>`}
   if(!have().length)h+='<button onclick="openModels()">حمّل موديل لغة الأول</button>'}
  if(mode=='fonts'){for(const[f,n]of Object.entries(FONTS))if(hit(n+' '+f))h+=`<button class="${S.font==f?'on':''}" style="font-family:${f};font-size:22px" onclick="S.font='${f}';changed();back()">${n} · أهلاً Hello</button>`}
- if(mode=='sub'){const s=JSON.parse(Native.status());h=`<h2>الاشتراك الشهري: 10$</h2><p>${s.until?'مشترك لحد '+s.until:'متبقي '+s.free+' تصدير مجاني'}</p><p><small>${CONTACT}</small></p><button onclick="Native.copy('${s.id}')">كود الجهاز: ${s.id} (انسخ)</button><input id="code" placeholder="الصق كود التفعيل هنا"><button onclick="activate()">تفعيل</button>`}
  $('list').innerHTML=h||'<small>مفيش نتايج</small>'}
-function activate(){if(Native.activate($('code').value.replace(/\s/g,''))){refill();say('تم التفعيل ✓');back()}else $('code').value='',$('code').placeholder='الكود غلط أو منتهي'}
 function get(p){pct[p]=0;Native.download(p);refill()}
 function onDownload(p,n){pct[p]=n;const b=$('b-'+p);if(b)b.textContent=n+'%'}
 function onDownloaded(p){delete pct[p];label();if(!$('sheet').hidden)refill()}
@@ -124,7 +121,7 @@ function swatches(id,key){$(id).innerHTML=['#ffffff','#000000','#ffe600','#ff3b3
 swatches('colors','color');swatches('strokes','stroke');
 $('hue').oninput=e=>{const h=+e.target.value,f=n=>{const k=(n+h/30)%12;return Math.round(255*(.6-.4*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};S.color='#'+f(0)+f(8)+f(4);changed()};
 function tab(t){for(const i of ['style','pos','cues'])$(i).hidden=i!=t}
-async function exportVideo(){v.pause();if(!Native.canExport()){openSub();return}await document.fonts.load(`20px ${S.font}`,'أبجد abc');
+async function exportVideo(){v.pause();await document.fonts.load(`20px ${S.font}`,'أبجد abc');
  Native.clearCues();const W=cv.width,H=cv.height;for(const q of cues){if(!q.t.trim())continue;const img=render(q.t,W,H),[x,y]=place(img,W,H);Native.addCue(q.s,q.e,img.toDataURL(),2*x-1,1-2*y)}Native.exportVideo()}
 label();changed();if(!have().length)say('ابدأ بتحميل موديل لغة من «الموديلات»');
 </script></html>

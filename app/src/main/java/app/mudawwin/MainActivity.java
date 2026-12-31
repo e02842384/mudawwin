@@ -1,12 +1,7 @@
 package app.mudawwin;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.provider.Settings;
 import android.util.Base64;
-import java.security.*;
-import java.security.spec.X509EncodedKeySpec;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import androidx.media3.common.Effect;
 import androidx.media3.common.MediaItem;
@@ -36,7 +31,6 @@ public class MainActivity extends Activity {
   private static final class Cue { long s, e; Bitmap img; float x, y; }
   private final List<Cue> cues = Collections.synchronizedList(new ArrayList<>());
   private Transformer transformer;
-  private static final String PUBKEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxWKqHFbsNmUppiU7lO0VanFhx/vZ9qmqLPbQ9vQGqk+hRLKIVcV048pPmTr6W8byQp5kTHmAP8btNxU44G4owacumMu+rVB2esYxeL1Jm6MvECDbtPdXbzqgwpTsOIiVD7AJ6fmxyaPE3B1QmOghZ30e4RsDJa2NsiwhxDdzdANPT5SxBNYpPKImdF8ja6cYgz0f1IQM4xr0NvBJ6C9vjP0A2fBJ4dBg3CyMvBqD1u9/IOlZxcP4oVWrHhaL3sFezfbfj8B5YjOFsCmkMMPCl4c+XFj70CB3MEv37BKJhC6tl8jkTrZCroH7CzaghmZmCLckB470Z+7vuz/GtePYfwIDAQAB";
   private String pendingText, pendingLang;
   private long lid;
   private final ExecutorService net = Executors.newSingleThreadExecutor();
@@ -195,12 +189,18 @@ public class MainActivity extends Activity {
         }
       }
       if (!cancel) { if (file == 0) file = Engine.fileNew(model, resolve(sel, chunk, n, true)); Engine.filePush(file, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
-    } catch (Exception e) { error("فشل التحويل: " + e.getMessage()); }
+    } catch (Throwable e) { android.util.Log.e("MUDAWWIN", "transcribe", e); error(friendly(e)); }
     finally {
       if (file != 0) Engine.fileFree(file);
       if (codec != null) codec.release();
       ex.release(); done();
     }
+  }
+  private static String friendly(Throwable e) {
+    String m = e.getMessage();
+    if (e instanceof OutOfMemoryError) return "الذاكرة مش كفاية، اقفل التطبيقات التانية وجرّب تاني";
+    if (m != null && m.matches("(?s).*[\\u0600-\\u06FF].*")) return m;
+    return "مقدرناش نقرا صوت الفيديو ده (" + e.getClass().getSimpleName() + (m == null ? "" : ": " + m) + ")";
   }
   private void drain(long file) { byte[] r; while ((r = Engine.fileNext(file)) != null) json("onWords", r); }
 
@@ -237,30 +237,8 @@ public class MainActivity extends Activity {
   }
   private JSONObject parse(String t) { try { return new JSONObject(t); } catch (Exception e) { return new JSONObject(); } }
 
-  /* ---- subscription: codes signed by the owner's private key, checked offline ---- */
-  private SharedPreferences prefs() { return getSharedPreferences("p", MODE_PRIVATE); }
-  private String deviceId() { return String.valueOf(Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID)); }
-  private int today() {
-    int now = Integer.parseInt(new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()));
-    int seen = Math.max(now, prefs().getInt("seen", 0)); // turning the clock back doesn't help
-    prefs().edit().putInt("seen", seen).apply(); return seen;
-  }
-  private int until(String code) {
-    try {
-      String[] p = code.split("\\.");
-      byte[] body = Base64.decode(p[0], Base64.URL_SAFE);
-      Signature v = Signature.getInstance("SHA256withRSA");
-      v.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.decode(PUBKEY, Base64.DEFAULT))));
-      v.update(body);
-      String[] f = new String(body, StandardCharsets.UTF_8).split("\\|");
-      if (!v.verify(Base64.decode(p[1], Base64.URL_SAFE)) || !f[0].equals(deviceId())) return 0;
-      int d = Integer.parseInt(f[1]); return d >= today() ? d : 0;
-    } catch (Exception e) { return 0; }
-  }
-  private boolean allowed() { return until(prefs().getString("code", "")) > 0 || prefs().getInt("used", 0) < 3; }
-
   private void export() {
-    if (busy || !allowed() || !video().exists()) return;
+    if (busy || !video().exists()) return;
     begin(); result().delete();
     Bitmap none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
     List<Cue> list = new ArrayList<>(cues);
@@ -276,7 +254,7 @@ public class MainActivity extends Activity {
         .setEffects(new Effects(ImmutableList.of(), ImmutableList.of((Effect) new OverlayEffect(ImmutableList.of((TextureOverlay) overlay))))).build();
     transformer = new Transformer.Builder(this).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(new Transformer.Listener() {
       @Override public void onCompleted(Composition c, ExportResult r) {
-        transformer = null; prefs().edit().putInt("used", prefs().getInt("used", 0) + 1).apply(); done("اختار مكان الحفظ");
+        transformer = null; done("اختار مكان الحفظ");
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, "mudawwin-" + System.currentTimeMillis() + ".mp4"), 4);
       }
@@ -303,15 +281,6 @@ public class MainActivity extends Activity {
       cancel = true;
       runOnUiThread(() -> { if (transformer != null) { transformer.cancel(); transformer = null; done("اتلغى التصدير"); } });
     }
-    @JavascriptInterface public String status() {
-      int d = until(prefs().getString("code", ""));
-      return "{\"id\":" + JSONObject.quote(deviceId()) + ",\"free\":" + Math.max(0, 3 - prefs().getInt("used", 0)) + ",\"until\":" + d + "}";
-    }
-    @JavascriptInterface public boolean activate(String code) {
-      if (until(code) == 0) return false;
-      prefs().edit().putString("code", code).apply(); return true;
-    }
-    @JavascriptInterface public boolean canExport() { return allowed(); }
     @JavascriptInterface public void clearCues() { cues.clear(); }
     @JavascriptInterface public void addCue(double start, double end, String png, double x, double y) {
       byte[] b = Base64.decode(png.substring(png.indexOf(',') + 1), Base64.DEFAULT);
