@@ -232,6 +232,10 @@ public class MainActivity extends Activity {
     if (e instanceof IllegalStateException) return T("صيغة الصوت دي مش مدعومة على جهازك", "This audio format is not supported on your device");
     return T("مقدرناش نقرا صوت الفيديو ده", "Could not read this video's audio") + " (" + e.getClass().getSimpleName() + ")";
   }
+  private long open(JSONObject sel, float[] pcm, int n) throws Exception {
+    String lang = resolve(sel, pcm, n, true); // loads the model: must run before `model` is read
+    return Engine.fileNew(model, lang);
+  }
   private void drain(long file) { byte[] r; while ((r = Engine.fileNext(file)) != null) json("onWords", r); }
 
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("sel", pendingLang); b.putString("text", pendingText); }
