@@ -6,6 +6,6 @@ note() { local m; m=$(head -c 3800 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}
 grep -E "MUDAWWIN" logcat.log | cut -c32-400 | tail -30 | note notice app
 if [ $code != 0 ]; then
   cat app/build/outputs/androidTest-results/connected/debug/*.xml 2>/dev/null | grep -A12 "<failure" | note error test
-  grep -E -A14 "FATAL EXCEPTION|Fatal signal|ExportException|went wrong|error:" logcat.log gradle.log | cut -c1-250 | head -40 | note error crash
+  grep -E "Abort message|string:|input:|in call to|in void|in long|in byte|JNI DETECTED|\.so |mudawwin\.Engine|MainActivity" logcat.log | cut -c32-330 | head -45 | note error crash
 fi
 exit $code
