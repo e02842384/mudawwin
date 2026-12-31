@@ -3,7 +3,7 @@ android {
   namespace "app.mudawwin"
   compileSdk 34
   defaultConfig {
-    applicationId "app.mudawwin"; minSdk 24; targetSdk 34; versionCode 5; versionName "2.1"
+    applicationId "app.mudawwin"; minSdk 24; targetSdk 34; versionCode 6; versionName "2.2"
     testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
   }
   signingConfigs { release { storeFile file("release.p12"); storeType "pkcs12"; storePassword System.getenv("KS_PASS"); keyAlias "mudawwin"; keyPassword System.getenv("KS_PASS") } }

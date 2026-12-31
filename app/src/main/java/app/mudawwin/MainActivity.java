@@ -106,28 +106,47 @@ public class MainActivity extends Activity {
     return found;
   }
 
+  private final java.util.Set<String> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  private final java.util.Map<String, String> stop = new java.util.concurrent.ConcurrentHashMap<>();
+  private File partial(String p) { return new File(getFilesDir(), p + ".gz.part"); }
+
+  /* Resumable: the partial file stays on pause or network loss and continues with an HTTP Range. */
   private void download(String p) {
-    File tmp = new File(getCacheDir(), p + ".gz"), part = new File(getFilesDir(), p + ".part");
-    String q = JSONObject.quote(p);
+    File tmp = partial(p), part = new File(getFilesDir(), p + ".part");
+    String q = JSONObject.quote(p); boolean ok = false;
     try {
-      java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(BASE + p + ".tzf.gz").openConnection();
-      c.setConnectTimeout(20000); c.setReadTimeout(30000);
-      if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-      long total = c.getContentLength(), got = 0; int last = -1; byte[] b = new byte[65536]; int n;
-      try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(tmp)) {
-        while ((n = in.read(b)) > 0) {
-          out.write(b, 0, n); got += n;
-          int pct = total > 0 ? (int) (got * 100 / total) : 0;
-          if (pct != last) js("onDownload", q + "," + (last = pct));
+      if (!stop.containsKey(p)) {
+        long got = tmp.length();
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(BASE + p + ".tzf.gz").openConnection();
+        c.setConnectTimeout(20000); c.setReadTimeout(30000);
+        c.setRequestProperty("Accept-Encoding", "identity");
+        if (got > 0) c.setRequestProperty("Range", "bytes=" + got + "-");
+        int code = c.getResponseCode();
+        if (code == 200) got = 0; else if (code != 206 && code != 416) throw new IOException("HTTP " + code);
+        if (code != 416) { // 416: everything is already here
+          long total = got + c.getContentLength(); int last = -1, n; byte[] b = new byte[65536];
+          try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(tmp, got > 0)) {
+            while (!stop.containsKey(p) && (n = in.read(b)) > 0) {
+              out.write(b, 0, n); got += n;
+              int pct = total > 0 ? (int) (got * 100 / total) : 0;
+              if (pct != last) js("onDownload", q + "," + (last = pct));
+            }
+          }
+          if (!stop.containsKey(p) && got < total) throw new IOException("cut");
+        }
+        if (!stop.containsKey(p)) {
+          try (InputStream in = new java.util.zip.GZIPInputStream(new FileInputStream(tmp)); OutputStream out = new FileOutputStream(part)) { copy(in, out); }
+          catch (IOException e) { tmp.delete(); throw e; }
+          if (!part.renameTo(pack(p))) throw new IOException("rename");
+          tmp.delete(); ok = true;
         }
       }
-      try (InputStream in = new java.util.zip.GZIPInputStream(new FileInputStream(tmp));
-           OutputStream out = new FileOutputStream(part)) {
-        while ((n = in.read(b)) > 0) out.write(b, 0, n);
-      }
-      if (!part.renameTo(pack(p))) throw new IOException("rename");
-    } catch (Exception e) { error("فشل التحميل، اتأكد من النت والمساحة"); }
-    finally { tmp.delete(); part.delete(); js("onDownloaded", q); }
+    } catch (Exception e) { error("التحميل وقف، اتأكد من النت والمساحة ودوس استكمال"); }
+    finally {
+      part.delete(); active.remove(p);
+      if ("cancel".equals(stop.remove(p))) tmp.delete();
+      if (!ok && tmp.exists()) js("onPaused", q + "," + (tmp.length() >> 20)); else js("onDownloaded", q);
+    }
   }
 
   /* Decode any audio/video track to 16 kHz mono and feed the recognizer. */
@@ -299,7 +318,22 @@ public class MainActivity extends Activity {
       if (all != null) for (String f : all) if (f.endsWith(".tzf")) b.append(f, 0, f.length() - 4).append(',');
       return b.toString();
     }
-    @JavascriptInterface public void download(String p) { net.execute(() -> MainActivity.this.download(p)); }
+    @JavascriptInterface public void download(String p) {
+      stop.remove(p);
+      if (active.add(p)) net.execute(() -> MainActivity.this.download(p));
+    }
+    @JavascriptInterface public void pause(String p) { if (active.contains(p)) stop.put(p, "pause"); }
+    @JavascriptInterface public void cancelDownload(String p) {
+      if (active.contains(p)) stop.put(p, "cancel");
+      else { partial(p).delete(); js("onDownloaded", JSONObject.quote(p)); }
+    }
+    @JavascriptInterface public String partials() {
+      StringBuilder b = new StringBuilder(); String[] all = getFilesDir().list();
+      if (all != null) for (String f : all) if (f.endsWith(".gz.part"))
+        b.append(f, 0, f.length() - 8).append(':').append(new File(getFilesDir(), f).length() >> 20).append(',');
+      return b.toString();
+    }
+    @JavascriptInterface public String lastVideo() { return video().exists() ? Uri.fromFile(video()).toString() : ""; }
     @JavascriptInterface public void remove(String p) { engine.execute(() -> {
       pack(p).delete(); if (p.equals(loaded)) loaded = ""; js("onDownloaded", JSONObject.quote(p));
     }); }

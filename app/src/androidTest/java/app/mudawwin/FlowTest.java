@@ -48,6 +48,7 @@ public class FlowTest {
     if (speech) {
       assertEquals(asset + " " + status, "true", js("cues.length>0"));
       until("cv.width>0", 30);
+      js("cueSplit(0);undoEdit();cueAdd();cueDel(cues.length-1);tab('cues')");
       js("exportVideo()");
       until("$('status').textContent=='اختار مكان الحفظ' || $('status').textContent.includes('فشل')", 600);
       assertEquals(asset + " " + js("$('status').textContent"), "true", js("$('status').textContent=='اختار مكان الحفظ'"));
@@ -59,9 +60,9 @@ public class FlowTest {
   @Test public void videos() throws Exception {
     sc = ActivityScenario.launch(MainActivity.class);
     for (String p : new String[]{"ar", "en-ru-uk"}) {
-      sc.onActivity(a -> new Thread(() -> { try {
-        Method m = MainActivity.class.getDeclaredMethod("download", String.class); m.setAccessible(true); m.invoke(a, p);
-      } catch (Exception e) { Log.e("MUDAWWIN", "download", e); } }).start());
+      until("typeof onPaused=='function'", 60);
+      js("Native.download('" + p + "');Native.pause('" + p + "')"); Thread.sleep(2000); // pause, then resume
+      js("Native.download('" + p + "')");
       File f = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(), p + ".tzf");
       for (int i = 0; i < 600 && !f.exists(); i++) Thread.sleep(500);
       assertTrue("download " + p, f.exists());
