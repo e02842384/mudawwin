@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.9" }
+        with: { gradle-version: "8.11.1" }
       - name: Engine + models
         run: |
           git clone https://github.com/dkaraush/tinyasr engine
@@ -50,8 +50,9 @@ jobs:
       - name: Build
         env: { KS_PASS: "${{ secrets.KS_PASS }}" }
         run: |
-          gradle --no-daemon assembleRelease
+          gradle --no-daemon assembleRelease bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab Mudawwin.aab
           cp app/build/outputs/apk/release/app-release.apk Mudawwin.apk
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v2.2.${{ github.run_number }}" Mudawwin.apk --title "مدوّن 2.2.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"
+        run: gh release create "v3.0.${{ github.run_number }}" Mudawwin.apk Mudawwin.aab --title "مدوّن 3.0.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"

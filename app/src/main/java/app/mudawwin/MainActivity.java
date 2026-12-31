@@ -28,7 +28,11 @@ public class MainActivity extends Activity {
   private final ExecutorService engine = Executors.newSingleThreadExecutor();
   private long model; private String loaded = "";
   private volatile boolean cancel, busy;
-  private static final class Cue { long s, e; Bitmap img; float x, y; }
+  private static final class Cue { long s, e; byte[] png; float x, y; } // PNG stays compressed until shown
+  private volatile Bitmap mark; private volatile float markX, markY;
+  private boolean en;
+  private String T(String ar, String english) { return en ? english : ar; }
+  private static final class Oops extends IOException { Oops(String m) { super(m); } }
   private final List<Cue> cues = Collections.synchronizedList(new ArrayList<>());
   private Transformer transformer;
   private String pendingText, pendingLang;
@@ -47,7 +51,14 @@ public class MainActivity extends Activity {
     if (b != null) { pendingLang = b.getString("sel"); pendingText = b.getString("text"); }
     web.addJavascriptInterface(new Bridge(), "Native");
     web.loadUrl("file:///android_asset/index.html");
-    setContentView(web);
+    en = getPreferences(MODE_PRIVATE).getBoolean("en", false);
+    android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+    root.addView(web);
+    root.setOnApplyWindowInsetsListener((view, in) -> { // Android 15+ draws edge to edge
+      view.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+      return in.consumeSystemWindowInsets();
+    });
+    setContentView(root);
   }
 
   private void js(String fn, String arg) {
@@ -74,17 +85,17 @@ public class MainActivity extends Activity {
       byte[] buf = new byte[65536]; int n;
       while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
     }
-    if (!tmp.renameTo(f)) throw new IOException("تعذر تجهيز النموذج");
+    if (!tmp.renameTo(f)) throw new Oops(T("تعذر تجهيز النموذج", "Could not prepare the model"));
     return f.getPath();
   }
   private File pack(String p) { return new File(getFilesDir(), p + ".tzf"); }
   private void ensure(String p) throws Exception {
     if (p.equals(loaded)) return;
-    if (!pack(p).exists()) throw new IOException("حمّل موديل اللغة الأول");
+    if (!pack(p).exists()) throw new Oops(T("حمّل موديل اللغة الأول", "Download the language model first"));
     if (model != 0) Engine.free(model);
     loaded = "";
     model = Engine.load(pack(p).getPath(), asset("silero_vad"), asset("tinypar"));
-    if (model == 0) { pack(p).delete(); throw new IOException("الموديل تالف، حمّله تاني"); }
+    if (model == 0) { pack(p).delete(); throw new Oops(T("الموديل تالف، حمّله تاني", "The model is damaged, download it again")); }
     loaded = p;
   }
   /* sel: {"lang":"auto","cands":{"ar":"ar","en":"en-ru-uk"}} or {"lang":"ar-EG","pack":"ar"}.
@@ -122,7 +133,7 @@ public class MainActivity extends Activity {
         c.setRequestProperty("Accept-Encoding", "identity");
         if (got > 0) c.setRequestProperty("Range", "bytes=" + got + "-");
         int code = c.getResponseCode();
-        if (code == 200) got = 0; else if (code != 206 && code != 416) throw new IOException("HTTP " + code);
+        if (code == 200) got = 0; else if (code != 206 && code != 416) throw new Oops("HTTP " + code);
         if (code != 416) { // 416: everything is already here
           long total = got + c.getContentLength(); int last = -1, n; byte[] b = new byte[65536];
           try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(tmp, got > 0)) {
@@ -132,16 +143,16 @@ public class MainActivity extends Activity {
               if (pct != last) js("onDownload", q + "," + (last = pct));
             }
           }
-          if (!stop.containsKey(p) && got < total) throw new IOException("cut");
+          if (!stop.containsKey(p) && got < total) throw new Oops("cut");
         }
         if (!stop.containsKey(p)) {
           try (InputStream in = new java.util.zip.GZIPInputStream(new FileInputStream(tmp)); OutputStream out = new FileOutputStream(part)) { copy(in, out); }
           catch (IOException e) { tmp.delete(); throw e; }
-          if (!part.renameTo(pack(p))) throw new IOException("rename");
+          if (!part.renameTo(pack(p))) throw new Oops("rename");
           tmp.delete(); ok = true;
         }
       }
-    } catch (Exception e) { error("التحميل وقف، اتأكد من النت والمساحة ودوس استكمال"); }
+    } catch (Exception e) { error(T("التحميل وقف، اتأكد من النت والمساحة ودوس استكمال", "Download stopped. Check internet and storage, then resume")); }
     finally {
       part.delete(); active.remove(p);
       if ("cancel".equals(stop.remove(p))) tmp.delete();
@@ -159,7 +170,7 @@ public class MainActivity extends Activity {
         MediaFormat t = ex.getTrackFormat(i);
         if (t.getString(MediaFormat.KEY_MIME).startsWith("audio/")) { ex.selectTrack(i); fmt = t; break; }
       }
-      if (fmt == null) throw new IOException("الملف مفيهوش صوت");
+      if (fmt == null) throw new Oops(T("الملف مفيهوش صوت", "This video has no audio"));
       long duration = fmt.containsKey(MediaFormat.KEY_DURATION) ? fmt.getLong(MediaFormat.KEY_DURATION) : 0;
       codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
       codec.configure(fmt, null, null, 0); codec.start();
@@ -215,16 +226,11 @@ public class MainActivity extends Activity {
       ex.release(); done();
     }
   }
-  private static String friendly(Throwable e) {
-    String m = e.getMessage();
-    if (e instanceof OutOfMemoryError) return "الذاكرة مش كفاية، اقفل التطبيقات التانية وجرّب تاني";
-    if (m != null && m.matches("(?s).*[\\u0600-\\u06FF].*")) return m;
-    if (e instanceof IllegalStateException) return "صيغة الصوت في الفيديو ده مش مدعومة على جهازك";
-    return "مقدرناش نقرا صوت الفيديو ده (" + e.getClass().getSimpleName() + (m == null ? "" : ": " + m) + ")";
-  }
-  private long open(JSONObject sel, float[] pcm, int n) throws Exception {
-    String lang = resolve(sel, pcm, n, true); // loads the model: must run before `model` is read
-    return Engine.fileNew(model, lang);
+  private String friendly(Throwable e) {
+    if (e instanceof Oops) return e.getMessage();
+    if (e instanceof OutOfMemoryError) return T("الذاكرة مش كفاية، اقفل التطبيقات التانية", "Not enough memory, close other apps");
+    if (e instanceof IllegalStateException) return T("صيغة الصوت دي مش مدعومة على جهازك", "This audio format is not supported on your device");
+    return T("مقدرناش نقرا صوت الفيديو ده", "Could not read this video's audio") + " (" + e.getClass().getSimpleName() + ")";
   }
   private void drain(long file) { byte[] r; while ((r = Engine.fileNext(file)) != null) json("onWords", r); }
 
@@ -240,24 +246,32 @@ public class MainActivity extends Activity {
   @Override protected void onActivityResult(int code, int res, Intent data) {
     if (res != RESULT_OK || data == null) return;
     Uri uri = data.getData();
+    if (code == 3) {
+      try (InputStream in = getContentResolver().openInputStream(uri)) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
+        while ((n = in.read(b)) > 0 && o.size() < 2000000) o.write(b, 0, n);
+        js("onSrt", JSONObject.quote(new String(o.toByteArray(), StandardCharsets.UTF_8)));
+      } catch (Exception e) { error(T("تعذر فتح الملف", "Could not open the file")); }
+      return;
+    }
     if (code == 1) {
       begin(); String sel = pendingLang;
       engine.execute(() -> {
         try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(video())) { copy(in, out); }
-        catch (Exception e) { error("تعذر فتح الفيديو، اتأكد من المساحة"); done(); return; }
+        catch (Exception e) { error(T("تعذر فتح الفيديو، اتأكد من المساحة", "Could not open the video. Check free storage")); done(); return; }
         js("onVideo", JSONObject.quote(Uri.fromFile(video()) + "?" + System.currentTimeMillis()));
         transcribe(Uri.fromFile(video()), parse(sel));
       });
     } else if (code == 4) {
       begin();
       engine.execute(() -> {
-        try (InputStream in = new FileInputStream(result()); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) { copy(in, out); done("تم حفظ الفيديو ✓"); }
-        catch (Exception e) { error("تعذر حفظ الفيديو"); done(); }
+        try (InputStream in = new FileInputStream(result()); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) { copy(in, out); done("saved"); }
+        catch (Exception e) { error(T("تعذر حفظ الفيديو", "Could not save the video")); done(); }
       });
     } else try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
       o.write(pendingText.getBytes(StandardCharsets.UTF_8));
-      Toast.makeText(this, "تم الحفظ ✓", Toast.LENGTH_SHORT).show();
-    } catch (Exception e) { error("تعذر الحفظ"); }
+      Toast.makeText(this, T("تم الحفظ ✓", "Saved ✓"), Toast.LENGTH_SHORT).show();
+    } catch (Exception e) { error(T("تعذر الحفظ", "Could not save")); }
   }
   private JSONObject parse(String t) { try { return new JSONObject(t); } catch (Exception e) { return new JSONObject(); } }
 
@@ -268,21 +282,30 @@ public class MainActivity extends Activity {
     List<Cue> list = new ArrayList<>(cues);
     BitmapOverlay overlay = new BitmapOverlay() {
       private Cue at(long us) { for (Cue c : list) if (us >= c.s && us < c.e) return c; return null; }
-      @Override public Bitmap getBitmap(long us) { Cue c = at(us); return c == null ? none : c.img; }
+      private Cue shown; private Bitmap img;
+      @Override public Bitmap getBitmap(long us) {
+        Cue c = at(us);
+        if (c == null) return none;
+        if (c != shown) { shown = c; img = BitmapFactory.decodeByteArray(c.png, 0, c.png.length); }
+        return img;
+      }
       @Override public OverlaySettings getOverlaySettings(long us) {
         Cue c = at(us);
         return new OverlaySettings.Builder().setBackgroundFrameAnchor(c == null ? 0 : c.x, c == null ? 0 : c.y).build();
       }
     };
+    List<TextureOverlay> layers = new ArrayList<>();
+    layers.add(overlay);
+    if (mark != null) layers.add(BitmapOverlay.createStaticBitmapOverlay(mark, new OverlaySettings.Builder().setBackgroundFrameAnchor(markX, markY).build()));
     EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(video())))
-        .setEffects(new Effects(ImmutableList.of(), ImmutableList.of((Effect) new OverlayEffect(ImmutableList.of((TextureOverlay) overlay))))).build();
+        .setEffects(new Effects(ImmutableList.of(), ImmutableList.of((Effect) new OverlayEffect(ImmutableList.copyOf(layers))))).build();
     transformer = new Transformer.Builder(this).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(new Transformer.Listener() {
       @Override public void onCompleted(Composition c, ExportResult r) {
-        transformer = null; done("اختار مكان الحفظ");
+        transformer = null; done("exported");
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, "mudawwin-" + System.currentTimeMillis() + ".mp4"), 4);
       }
-      @Override public void onError(Composition c, ExportResult r, ExportException e) { transformer = null; error("فشل التصدير: " + e.getErrorCodeName()); done(); }
+      @Override public void onError(Composition c, ExportResult r, ExportException e) { transformer = null; error(T("فشل التصدير: ", "Export failed: ") + e.getErrorCodeName()); done(); }
     }).build();
     transformer.start(item, result().getPath());
     ProgressHolder h = new ProgressHolder();
@@ -303,14 +326,22 @@ public class MainActivity extends Activity {
     }); }
     @JavascriptInterface public void cancel() {
       cancel = true;
-      runOnUiThread(() -> { if (transformer != null) { transformer.cancel(); transformer = null; done("اتلغى التصدير"); } });
+      runOnUiThread(() -> { if (transformer != null) { transformer.cancel(); transformer = null; done("stopped"); } });
     }
     @JavascriptInterface public void clearCues() { cues.clear(); }
     @JavascriptInterface public void addCue(double start, double end, String png, double x, double y) {
       byte[] b = Base64.decode(png.substring(png.indexOf(',') + 1), Base64.DEFAULT);
       Cue c = new Cue(); c.s = (long) (start * 1e6); c.e = (long) (end * 1e6); c.x = (float) x; c.y = (float) y;
-      c.img = BitmapFactory.decodeByteArray(b, 0, b.length); cues.add(c);
+      c.png = b; cues.add(c);
     }
+    @JavascriptInterface public void setMark(String png, double x, double y) {
+      if (png.isEmpty()) { mark = null; return; }
+      byte[] b = Base64.decode(png.substring(png.indexOf(',') + 1), Base64.DEFAULT);
+      mark = BitmapFactory.decodeByteArray(b, 0, b.length); markX = (float) x; markY = (float) y;
+    }
+    @JavascriptInterface public void setUi(String lang) { en = lang.equals("en"); getPreferences(MODE_PRIVATE).edit().putBoolean("en", en).apply(); }
+    @JavascriptInterface public void importSrt() { runOnUiThread(() -> startActivityForResult(
+        new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)); }
     @JavascriptInterface public void exportVideo() { runOnUiThread(() -> export()); }
     @JavascriptInterface public String installed() {
       StringBuilder b = new StringBuilder();
@@ -339,7 +370,7 @@ public class MainActivity extends Activity {
     }); }
     @JavascriptInterface public void copy(String t) { runOnUiThread(() -> {
       getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("مدوّن", t));
-      Toast.makeText(MainActivity.this, "تم النسخ ✓", Toast.LENGTH_SHORT).show();
+      Toast.makeText(MainActivity.this, T("تم النسخ ✓", "Copied ✓"), Toast.LENGTH_SHORT).show();
     }); }
     @JavascriptInterface public void save(String name, String t) { runOnUiThread(() -> {
       pendingText = t;
@@ -347,6 +378,6 @@ public class MainActivity extends Activity {
           .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name), 2);
     }); }
     @JavascriptInterface public void share(String t) { runOnUiThread(() ->
-      startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "مشاركة"))); }
+      startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), T("مشاركة", "Share")))); }
   }
 }

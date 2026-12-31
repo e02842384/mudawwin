@@ -1,9 +1,9 @@
 plugins { id "com.android.application" }
 android {
   namespace "app.mudawwin"
-  compileSdk 34
+  compileSdk 36
   defaultConfig {
-    applicationId "app.mudawwin"; minSdk 24; targetSdk 34; versionCode 6; versionName "2.2"
+    applicationId "app.mudawwin"; minSdk 24; targetSdk 36; versionCode 7; versionName "3.0"
     testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
   }
   signingConfigs { release { storeFile file("release.p12"); storeType "pkcs12"; storePassword System.getenv("KS_PASS"); keyAlias "mudawwin"; keyPassword System.getenv("KS_PASS") } }

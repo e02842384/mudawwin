@@ -42,16 +42,17 @@ public class FlowTest {
       Method m = MainActivity.class.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class); m.setAccessible(true);
       m.invoke(a, 1, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(in)));
     } catch (Exception e) { throw new RuntimeException(e); } });
-    until("$('working').hidden && $('status').textContent!='' && !$('status').textContent.includes('بجهّز')", 300);
+    until("st=='ready'||st=='empty'||st=='error'", 300);
     String status = js("$('status').textContent");
     Log.i("MUDAWWIN", asset + " status=" + status + " cues=" + js("cues.map(c=>c.t).join(' | ')"));
     if (speech) {
       assertEquals(asset + " " + status, "true", js("cues.length>0"));
       until("cv.width>0", 30);
-      js("cueSplit(0);undoEdit();cueAdd();cueDel(cues.length-1);tab('cues')");
+      js("cueAdd();undoEdit();tab('cues');$('ed').value=$('ed').value;edited();S.karaoke=true;S.mark='@test';changed()");
+      assertEquals("true", js("parse(srt()).length==cues.length"));
       js("exportVideo()");
-      until("$('status').textContent=='اختار مكان الحفظ' || $('status').textContent.includes('فشل')", 600);
-      assertEquals(asset + " " + js("$('status').textContent"), "true", js("$('status').textContent=='اختار مكان الحفظ'"));
+      until("st=='exported'||st=='error'", 600);
+      assertEquals(asset + " " + js("$('status').textContent"), "true", js("st=='exported'"));
       assertTrue(new File(in.getParentFile(), "captioned.mp4").length() > 10000);
       sc.onActivity(a -> a.finishActivity(4));
     } else assertEquals(status, "true", js("cues.length==0"));
