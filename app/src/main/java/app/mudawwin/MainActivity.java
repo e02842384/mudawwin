@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
               chunk[n++] = s; pos -= step;
               if (pos < step) { sum = 0; count = 0; }
               if (n == chunk.length) {
-                if (file == 0) file = Engine.fileNew(model, resolve(sel, chunk, n, true));
+                if (file == 0) file = open(sel, chunk, n);
                 Engine.filePush(file, chunk, n); pushed += n; n = 0; drain(file);
                 int pct = duration > 0 ? (int) Math.min(99, pushed * 100_000_000L / 16000 / duration) : 0;
                 if (pct != lastPct) js("onProgress", String.valueOf(lastPct = pct));
@@ -188,7 +188,7 @@ public class MainActivity extends Activity {
           outEnd = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
         }
       }
-      if (!cancel) { if (file == 0) file = Engine.fileNew(model, resolve(sel, chunk, n, true)); Engine.filePush(file, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
+      if (!cancel) { if (file == 0) file = open(sel, chunk, n); Engine.filePush(file, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
     } catch (Throwable e) { android.util.Log.e("MUDAWWIN", "transcribe", e); error(friendly(e)); }
     finally {
       if (file != 0) Engine.fileFree(file);
@@ -201,6 +201,10 @@ public class MainActivity extends Activity {
     if (e instanceof OutOfMemoryError) return "الذاكرة مش كفاية، اقفل التطبيقات التانية وجرّب تاني";
     if (m != null && m.matches("(?s).*[\\u0600-\\u06FF].*")) return m;
     return "مقدرناش نقرا صوت الفيديو ده (" + e.getClass().getSimpleName() + (m == null ? "" : ": " + m) + ")";
+  }
+  private long open(JSONObject sel, float[] pcm, int n) throws Exception {
+    String lang = resolve(sel, pcm, n, true); // loads the model: must run before `model` is read
+    return Engine.fileNew(model, lang);
   }
   private void drain(long file) { byte[] r; while ((r = Engine.fileNext(file)) != null) json("onWords", r); }
 

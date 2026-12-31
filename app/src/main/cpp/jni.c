@@ -41,10 +41,10 @@ F(jstring,detect)(JNIEnv *e, jclass c, jlong m, jfloatArray a, jint n, jstring c
   (*e)->ReleaseFloatArrayElements(e,a,d,JNI_ABORT); (*e)->ReleaseStringUTFChars(e,cand,cs);
   return r == 1 ? (*e)->NewStringUTF(e, out) : NULL;
 }
-static void fail(JNIEnv *e, const char *m) { (*e)->ThrowNew(e, (*e)->FindClass(e, "java/lang/RuntimeException"), m); }
+static void fail(JNIEnv *e, const char *m) { if (!m[0]) m = "engine could not start"; (*e)->ThrowNew(e, (*e)->FindClass(e, "java/lang/RuntimeException"), m); }
 F(void,free)(JNIEnv *e, jclass c, jlong m) { tinyasr_free(P(m)); }
 F(jlong,fileNew)(JNIEnv *e, jclass c, jlong m, jstring l) {
-  char err[256]; const char *ls = (*e)->GetStringUTFChars(e,l,0);
+  char err[256] = ""; const char *ls = (*e)->GetStringUTFChars(e,l,0);
   tinyasr_file *f = tinyasr_file_new(P(m), ls, 0, err, sizeof err);
   (*e)->ReleaseStringUTFChars(e,l,ls); if (!f) fail(e, err); return (intptr_t)f;
 }
@@ -56,7 +56,7 @@ F(void,fileFinish)(JNIEnv *e, jclass c, jlong f) { tinyasr_file_finish(P(f)); }
 F(jbyteArray,fileNext)(JNIEnv *e, jclass c, jlong f) { return bytes(e, tinyasr_file_next(P(f))); }
 F(void,fileFree)(JNIEnv *e, jclass c, jlong f) { tinyasr_file_free(P(f)); }
 F(jlong,sessNew)(JNIEnv *e, jclass c, jlong m, jstring l) {
-  char err[256]; const char *ls = (*e)->GetStringUTFChars(e,l,0);
+  char err[256] = ""; const char *ls = (*e)->GetStringUTFChars(e,l,0);
   tinyasr_session *s = tinyasr_session_new(P(m), ls, NULL, 0, 0, err, sizeof err);
   (*e)->ReleaseStringUTFChars(e,l,ls); if (!s) fail(e, err); return (intptr_t)s;
 }
