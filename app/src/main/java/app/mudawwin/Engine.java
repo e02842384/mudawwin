@@ -1,6 +1,8 @@
 package app.mudawwin;
 final class Engine {
   static { System.loadLibrary("mudawwin"); }
+  static native long lidLoad(String lid, String vad);
+  static native String detect(long lid, float[] pcm, int n, String candidates);
   static native long load(String asr, String vad, String para);
   static native void free(long m);
   static native long fileNew(long m, String lang);

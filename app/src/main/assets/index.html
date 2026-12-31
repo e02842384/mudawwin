@@ -14,10 +14,13 @@ textarea{flex:1;width:100%;resize:none;border:1px solid #272d55;border-radius:16
 #status{font-size:13px;color:#8f95c2;min-height:18px}
 progress{width:100%;height:5px;accent-color:#19c6b0}
 [hidden]{display:none!important}
+#models{position:fixed;inset:0;background:#0d1020;overflow:auto;padding:16px;z-index:2}#models div{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #272d55}#models span{flex:1}
 </style>
 <header><h1>مدوّن<small>صوتك كلام مكتوب · بدون إنترنت</small></h1>
-<select id="lang"><option value="ar-EG">عربي مصري</option><option value="ar">عربي</option><option value="en">English</option></select></header>
-<div class="row"><button class="main" id="mic" onclick="Native.mic(lang.value)">🎙 اتكلم</button><button class="main" id="file" onclick="pick()">📂 ملف صوتي</button></div>
+<select id="sel" onchange="localStorage.l=this.value"></select></header>
+<div class="row"><button class="main" id="mic" onclick="mic()">🎙 اتكلم</button><button class="main" id="file" onclick="pick()">📂 ملف صوتي</button></div>
+<button id="mb" onclick="openModels()">⬇️ موديلات اللغات</button>
+<div id="models" hidden></div>
 <div id="status">جاهز</div>
 <progress id="bar" max="100" hidden></progress><button id="stop" onclick="Native.cancel()" hidden>إلغاء</button>
 <div class="row"><button id="tTxt" class="on" onclick="tab(0)">النص</button><button id="tSrt" onclick="tab(1)">SRT</button><button onclick="clearAll()" id="clr">مسح</button></div>
@@ -25,7 +28,7 @@ progress{width:100%;height:5px;accent-color:#19c6b0}
 <textarea id="srt" dir="auto" placeholder="ملف الترجمة هيظهر هنا…" hidden></textarea>
 <div class="row"><button onclick="Native.copy(cur().value)">نسخ</button><button onclick="save()">حفظ الملف</button><button onclick="Native.share(cur().value)">مشاركة</button></div>
 <script>
-const $=id=>document.getElementById(id),lang=$('lang'),txt=$('txt'),srt=$('srt'),say=t=>$('status').textContent=t;
+const $=id=>document.getElementById(id),sel=$('sel'),txt=$('txt'),srt=$('srt'),say=t=>$('status').textContent=t;
 let words=[],partial=[],offset=0,base=0,isSrt=0,timer;
 const cur=()=>isSrt?srt:txt;
 function tab(s){isSrt=s;txt.hidden=!!s;srt.hidden=!s;$('tSrt').className=s?'on':'';$('tTxt').className=s?'':'on'}
@@ -38,10 +41,10 @@ function toSrt(a){let out=[],c=[];const flush=()=>{if(c.length)out.push(`${out.l
 function render(){const all=words.concat(partial);txt.value=join(all);srt.value=toSrt(all);const e=cur();e.scrollTop=e.scrollHeight}
 const later=()=>{if(!timer)timer=setTimeout(()=>{timer=0;render()},200)};
 const shift=a=>a.map(w=>({...w,start:w.start+offset,end:w.end+offset}));
-function pick(){Native.pick(lang.value)}
+function pick(){const c=choice();c?Native.pick(c):openModels()}
 function onWords(a){if(fresh){words=[];partial=[];fresh=0}words.push(...a);later()}
 let fresh=0;
-function onBusy(){say('بجهّز النموذج… (أول مرة بتاخد ثواني)');$('file').disabled=lang.disabled=$('clr').disabled=true;fresh=1}
+function onBusy(){say('بجهّز النموذج… (أول مرة بتاخد ثواني)');$('file').disabled=sel.disabled=$('clr').disabled=true;fresh=1}
 function onProgress(p){$('file').disabled=true;$('mic').disabled=true;$('bar').hidden=$('stop').hidden=false;$('bar').value=p;say('بحوّل الملف… '+p+'%')}
 function onListening(){fresh=0;words.push(...partial);partial=[];offset=words.length?words[words.length-1].end+1:0;base=words.length;$('mic').textContent='⏹ إيقاف';$('mic').classList.add('rec');say('سامعك… اتكلم')}
 function onEvents(a){for(const e of a){if(e.type=='commit'){words.push(...shift(e.words));partial=[]}
@@ -49,8 +52,34 @@ function onEvents(a){for(const e of a){if(e.type=='commit'){words.push(...shift(
  else if(e.type=='partial')partial=shift(e.open.concat(e.tail))}later()}
 let failed='';
 function onError(m){failed=m;say(m)}
-function onDone(){$('file').disabled=$('mic').disabled=lang.disabled=$('clr').disabled=false;$('bar').hidden=$('stop').hidden=true;
+function onDone(){$('file').disabled=$('mic').disabled=sel.disabled=$('clr').disabled=false;$('bar').hidden=$('stop').hidden=true;
  $('mic').textContent='🎙 اتكلم';$('mic').classList.remove('rec');render();say(failed||'تم ✓ تقدر تعدّل وتنسخ وتحفظ');failed=''}
 function clearAll(){words=[];partial=[];txt.value=srt.value='';say('جاهز')}
 function save(){Native.save('mudawwin-'+Date.now()+(isSrt?'.srt':'.txt'),cur().value)}
+
+const NAMES={ar:'العربية','ar-EG':'عربي مصري',en:'الإنجليزية',ru:'الروسية',uk:'الأوكرانية',es:'الإسبانية',it:'الإيطالية',pt:'البرتغالية',fr:'الفرنسية',de:'الألمانية',tr:'التركية',az:'الأذرية',fa:'الفارسية',ur:'الأردية',hi:'الهندية'};
+const name=c=>{if(NAMES[c])return NAMES[c];try{return new Intl.DisplayNames(['ar'],{type:'language'}).of(c.split(/[-_]/)[0])+(/[-_]/.test(c)?' ('+c+')':'')}catch(e){return c}};
+const PACKS={ar:['ar,ar-EG,ar-Levantine,ar-Gulf,ar-IQ,ar-MA,ar-DZ,ar-TN,ar-LY,ar-SD,ar-YE,ar-MR',30]};
+'am 35,be 35,bn 34,el 34,fa 34,he 36,ko 36,mn 35,my 34,tg 35,tk 35,vi 35,yue 38'.split(',').forEach(x=>{const[p,m]=x.split(' ');PACKS[p]=[p,+m]});
+Object.assign(PACKS,{'en-es-it-pt':['en,es,it,pt',31],'en-ru-uk':['en,ru,uk',32],'fr-de':['fr,de',31],'tr-az':['tr,az',30],'hi-mr-ur':['hi,hi-Deva,mr,mr-Deva,ur',30],'en-fa':['en,fa',29],'en-km':['en,km',29],'bg-sr-hr-bs-sl-mk':['bg,sr,sr_latn,hr,bs,sl,mk',35],'gu-bn-pa-si-or-as':['gu,bn,pa,si,or,as',37],'hu-fi-et':['hu,fi,et',36],'id-ms':['id,ms',30],ja:['ja,ja-Hira,ja-Kana',37],'ka-hy':['ka,hy',35],'kk-ky':['kk,ky',36],ku:['ku-Kurmanji,ku-Sorani',35],'lt-lv':['lt,lv',35],'nl-sv-no-da-is-af':['nl,sv,no-Bokmål,no-Nynorsk,da,is,af',37],'pl-cs-sk':['pl,cs,sk',30],'ro-sq':['ro,sq',35],'ta-te-kn-ml':['ta,te,kn,ml',37],'tt-ba':['tt,ba',36],uz:['en,uz-Latn,uz-Cyrl',33],zh:['zh-Hans,zh-Hant',36]});
+const have=()=>Object.keys(PACKS).filter(p=>Native.installed().split(',').includes(p));
+const pct={};
+function fill(){const map={};have().forEach(p=>PACKS[p][0].split(',').forEach(c=>map[c]=map[c]||p));
+ const keys=Object.keys(map);sel.innerHTML='<option value="auto">🌐 تلقائي</option>'+keys.map(c=>`<option value="${c}">${name(c)}</option>`).join('');
+ sel.value=keys.includes(localStorage.l)?localStorage.l:'auto';sel.map=map;
+ if(!keys.length)say('ابدأ بتحميل موديل لغة واحد على الأقل (محتاج نت مرة واحدة)')}
+function choice(){const l=sel.value,m=sel.map,keys=Object.keys(m);if(!keys.length)return null;
+ if(l!='auto')return JSON.stringify({lang:l,pack:m[l]});
+ const cands={};keys.filter(c=>!/^ar-|_|Deva|Hira|Kana|Hant/.test(c)).forEach(c=>cands[c]=m[c]);return JSON.stringify({lang:'auto',cands})}
+function mic(){const c=choice();c||$('mic').classList.contains('rec')?Native.mic(c||''):openModels()}
+function openModels(){const h=have(),order=['ar','en-es-it-pt','en-ru-uk','fr-de','tr-az'];
+ $('models').innerHTML='<button onclick="$(\'models\').hidden=true">رجوع</button>'+[...new Set([...order,...Object.keys(PACKS)])].map(p=>{const[codes,mb]=PACKS[p];
+ const n=[...new Set(codes.split(',').filter(c=>!c.startsWith('ar-')).map(name))].join('، ');
+ const b=p in pct?`<button disabled>${pct[p]}%</button>`:h.includes(p)?`<button onclick="Native.remove('${p}')">حذف</button>`:`<button class="on" onclick="get('${p}')">تحميل</button>`;
+ return `<div><span>${p=='ar'?'العربية (ومنها المصري)':n}<br><small>حوالي ${mb} ميجا</small></span>${b}</div>`}).join('');$('models').hidden=false}
+function get(p){pct[p]=0;Native.download(p);openModels()}
+function onDownload(p,n){pct[p]=n;if(!$('models').hidden){const y=$('models').scrollTop;openModels();$('models').scrollTop=y}}
+function onDownloaded(p){delete pct[p];fill();if(!$('models').hidden)openModels()}
+function onDetected(c){say('اللغة: '+name(c))}
+fill();
 </script></html>

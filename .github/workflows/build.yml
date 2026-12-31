@@ -16,7 +16,7 @@ jobs:
           git -C engine checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
           rustup target add aarch64-linux-android
           cd engine && cargo build --release --features c-api --target aarch64-linux-android && cd ..
-          for n in ar en-ru-uk; do cp engine/models/$n.tzf.gz app/src/main/assets/$n.bin; done
+          cp engine/models/tinylid.bin.gz app/src/main/assets/tinylid.bin
           cp engine/models/silero_vad.onnx.gz app/src/main/assets/silero_vad.bin
           cp engine/models/tinypar.tpar.gz app/src/main/assets/tinypar.bin
           cp engine/LICENSE app/src/main/assets/TINYASR-LICENSE.txt
@@ -28,4 +28,4 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk Mudawwin.apk
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.0.${{ github.run_number }}" Mudawwin.apk --title "مدوّن 1.0.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"
+        run: gh release create "v1.1.${{ github.run_number }}" Mudawwin.apk --title "مدوّن 1.1.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"
