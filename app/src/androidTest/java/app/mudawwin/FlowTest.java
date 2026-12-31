@@ -70,7 +70,7 @@ public class FlowTest {
     String auto = "{\"lang\":\"auto\",\"cands\":{\"ar\":\"ar\",\"en\":\"en-ru-uk\"}}";
     run("en.mp4", auto, true);
     run("ar.mp4", "{\"lang\":\"ar-EG\",\"pack\":\"ar\"}", true);
-    run("mp3.mp4", "{\"lang\":\"en\",\"pack\":\"en-ru-uk\"}", true);
+    run("web.webm", "{\"lang\":\"en\",\"pack\":\"en-ru-uk\"}", true);
     run("silent.mp4", auto, false);
   }
 }
