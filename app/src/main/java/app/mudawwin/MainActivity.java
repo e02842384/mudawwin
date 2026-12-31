@@ -200,6 +200,7 @@ public class MainActivity extends Activity {
     String m = e.getMessage();
     if (e instanceof OutOfMemoryError) return "الذاكرة مش كفاية، اقفل التطبيقات التانية وجرّب تاني";
     if (m != null && m.matches("(?s).*[\\u0600-\\u06FF].*")) return m;
+    if (e instanceof IllegalStateException) return "صيغة الصوت في الفيديو ده مش مدعومة على جهازك";
     return "مقدرناش نقرا صوت الفيديو ده (" + e.getClass().getSimpleName() + (m == null ? "" : ": " + m) + ")";
   }
   private long open(JSONObject sel, float[] pcm, int n) throws Exception {

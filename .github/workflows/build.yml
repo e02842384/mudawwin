@@ -29,7 +29,7 @@ jobs:
           V="-f lavfi -i testsrc=s=720x1280:r=30"
           ffmpeg -v error $V -i en.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac -ar 44100 -ac 2 $D/en.mp4
           ffmpeg -v error $V -i ar.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac -ar 48000 $D/ar.mp4
-          ffmpeg -v error $V -i en.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a libmp3lame -ar 22050 $D/mp3.mp4
+          ffmpeg -v error $V -i en.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a libmp3lame -ar 44100 -ac 2 $D/mp3.mp4
           ffmpeg -v error $V -t 3 -c:v libx264 -pix_fmt yuv420p $D/silent.mp4
       - name: Signing key
         env: { KS_B64: "${{ secrets.KS_B64 }}" }
