@@ -1,8 +1,21 @@
 package app.mudawwin;
-import android.Manifest;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.provider.Settings;
+import android.util.Base64;
+import java.security.*;
+import java.security.spec.X509EncodedKeySpec;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import androidx.media3.common.Effect;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.effect.*;
+import androidx.media3.transformer.*;
+import com.google.common.collect.ImmutableList;
 import android.app.Activity;
 import android.content.*;
-import android.content.pm.PackageManager;
 import android.media.*;
 import android.net.Uri;
 import android.os.*;
@@ -19,7 +32,11 @@ public class MainActivity extends Activity {
   private WebView web;
   private final ExecutorService engine = Executors.newSingleThreadExecutor();
   private long model; private String loaded = "";
-  private volatile boolean recording, cancel, busy;
+  private volatile boolean cancel, busy;
+  private static final class Cue { long s, e; Bitmap img; float x, y; }
+  private final List<Cue> cues = Collections.synchronizedList(new ArrayList<>());
+  private Transformer transformer;
+  private static final String PUBKEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxWKqHFbsNmUppiU7lO0VanFhx/vZ9qmqLPbQ9vQGqk+hRLKIVcV048pPmTr6W8byQp5kTHmAP8btNxU44G4owacumMu+rVB2esYxeL1Jm6MvECDbtPdXbzqgwpTsOIiVD7AJ6fmxyaPE3B1QmOghZ30e4RsDJa2NsiwhxDdzdANPT5SxBNYpPKImdF8ja6cYgz0f1IQM4xr0NvBJ6C9vjP0A2fBJ4dBg3CyMvBqD1u9/IOlZxcP4oVWrHhaL3sFezfbfj8B5YjOFsCmkMMPCl4c+XFj70CB3MEv37BKJhC6tl8jkTrZCroH7CzaghmZmCLckB470Z+7vuz/GtePYfwIDAQAB";
   private String pendingText, pendingLang;
   private long lid;
   private final ExecutorService net = Executors.newSingleThreadExecutor();
@@ -31,6 +48,8 @@ public class MainActivity extends Activity {
     web = new WebView(this);
     web.getSettings().setJavaScriptEnabled(true);
     web.getSettings().setDomStorageEnabled(true);
+    web.getSettings().setAllowFileAccess(true);
+    web.getSettings().setAllowFileAccessFromFileURLs(true);
     if (b != null) { pendingLang = b.getString("sel"); pendingText = b.getString("text"); }
     web.addJavascriptInterface(new Bridge(), "Native");
     web.loadUrl("file:///android_asset/index.html");
@@ -42,8 +61,9 @@ public class MainActivity extends Activity {
   }
   private void json(String fn, byte[] r) { if (r != null) js(fn, new String(r, StandardCharsets.UTF_8)); }
   private void error(String m) { js("onError", JSONObject.quote(m)); }
-  private void done() {
-    busy = false; js("onDone", null);
+  private void done() { done(null); }
+  private void done(String msg) {
+    busy = false; js("onDone", msg == null ? null : JSONObject.quote(msg));
     runOnUiThread(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
   }
   private void begin() {
@@ -184,62 +204,91 @@ public class MainActivity extends Activity {
   }
   private void drain(long file) { byte[] r; while ((r = Engine.fileNext(file)) != null) json("onWords", r); }
 
-  private void live(JSONObject sel) {
-    AudioRecord rec = null; long s = 0;
-    try {
-      boolean auto = sel.getString("lang").equals("auto");
-      if (!auto) s = Engine.sessNew(model(sel), sel.getString("lang"));
-      int min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-      rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO,
-          AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16000 * 2 * 30)); // 30 s: nothing lost on slow phones
-      rec.startRecording();
-      js("onListening", null);
-      short[] in = new short[3200]; float[] f = new float[3200], head = new float[480000];
-      int held = 0, next = 48000; // auto: try to detect every 3 s of audio
-      while (recording) {
-        int n = rec.read(in, 0, in.length);
-        if (n <= 0) throw new IOException("الميكروفون غير متاح");
-        for (int i = 0; i < n; i++) f[i] = in[i] / 32768f;
-        if (s != 0) { json("onEvents", Engine.sessPush(s, f, n)); continue; }
-        int take = Math.min(n, head.length - held);
-        System.arraycopy(f, 0, head, held, take); held += take;
-        if (held >= next) {
-          next += 48000;
-          String lang = resolve(sel, head, held, held >= head.length);
-          if (lang != null) { s = Engine.sessNew(model, lang); json("onEvents", Engine.sessPush(s, head, held)); }
-        }
-      }
-      if (s == 0 && held > 0) { s = Engine.sessNew(model, resolve(sel, head, held, true)); json("onEvents", Engine.sessPush(s, head, held)); }
-      if (s != 0) json("onEvents", Engine.sessFinish(s));
-    } catch (Exception e) { error(e.getMessage()); }
-    finally {
-      recording = false;
-      if (rec != null) rec.release();
-      if (s != 0) Engine.sessFree(s);
-      done();
-    }
-  }
-  private long model(JSONObject sel) throws Exception { ensure(sel.getString("pack")); return model; }
-  private void startLive(String sel) { recording = true; begin(); engine.execute(() -> live(parse(sel))); }
-  private JSONObject parse(String s) { try { return new JSONObject(s); } catch (Exception e) { return new JSONObject(); } }
-
-  @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-    if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startLive(pendingLang);
-    else error("لازم تسمح باستخدام الميكروفون");
-  }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("sel", pendingLang); b.putString("text", pendingText); }
   @Override public void onBackPressed() { web.evaluateJavascript("back()", r -> { if (!"true".equals(r)) finish(); }); }
-  @Override protected void onStop() { super.onStop(); recording = false; }
-  @Override protected void onDestroy() { cancel = true; recording = false; engine.shutdown(); net.shutdownNow(); super.onDestroy(); }
+  @Override protected void onDestroy() { cancel = true; if (transformer != null) transformer.cancel(); engine.shutdown(); net.shutdownNow(); super.onDestroy(); }
 
-  @Override protected void onActivityResult(int code, int result, Intent data) {
-    if (result != RESULT_OK || data == null) return;
+  private File video() { return new File(getFilesDir(), "video.mp4"); }
+  private File result() { return new File(getCacheDir(), "captioned.mp4"); }
+  private static void copy(InputStream in, OutputStream out) throws IOException {
+    byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+  }
+  @Override protected void onActivityResult(int code, int res, Intent data) {
+    if (res != RESULT_OK || data == null) return;
     Uri uri = data.getData();
-    if (code == 1) { begin(); String lang = pendingLang; engine.execute(() -> transcribe(uri, parse(lang))); }
-    else try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
+    if (code == 1) {
+      begin(); String sel = pendingLang;
+      engine.execute(() -> {
+        try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(video())) { copy(in, out); }
+        catch (Exception e) { error("تعذر فتح الفيديو، اتأكد من المساحة"); done(); return; }
+        js("onVideo", JSONObject.quote(Uri.fromFile(video()) + "?" + System.currentTimeMillis()));
+        transcribe(Uri.fromFile(video()), parse(sel));
+      });
+    } else if (code == 4) {
+      begin();
+      engine.execute(() -> {
+        try (InputStream in = new FileInputStream(result()); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) { copy(in, out); done("تم حفظ الفيديو ✓"); }
+        catch (Exception e) { error("تعذر حفظ الفيديو"); done(); }
+      });
+    } else try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
       o.write(pendingText.getBytes(StandardCharsets.UTF_8));
       Toast.makeText(this, "تم الحفظ ✓", Toast.LENGTH_SHORT).show();
     } catch (Exception e) { error("تعذر الحفظ"); }
+  }
+  private JSONObject parse(String t) { try { return new JSONObject(t); } catch (Exception e) { return new JSONObject(); } }
+
+  /* ---- subscription: codes signed by the owner's private key, checked offline ---- */
+  private SharedPreferences prefs() { return getSharedPreferences("p", MODE_PRIVATE); }
+  private String deviceId() { return String.valueOf(Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID)); }
+  private int today() {
+    int now = Integer.parseInt(new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()));
+    int seen = Math.max(now, prefs().getInt("seen", 0)); // turning the clock back doesn't help
+    prefs().edit().putInt("seen", seen).apply(); return seen;
+  }
+  private int until(String code) {
+    try {
+      String[] p = code.split("\\.");
+      byte[] body = Base64.decode(p[0], Base64.URL_SAFE);
+      Signature v = Signature.getInstance("SHA256withRSA");
+      v.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.decode(PUBKEY, Base64.DEFAULT))));
+      v.update(body);
+      String[] f = new String(body, StandardCharsets.UTF_8).split("\\|");
+      if (!v.verify(Base64.decode(p[1], Base64.URL_SAFE)) || !f[0].equals(deviceId())) return 0;
+      int d = Integer.parseInt(f[1]); return d >= today() ? d : 0;
+    } catch (Exception e) { return 0; }
+  }
+  private boolean allowed() { return until(prefs().getString("code", "")) > 0 || prefs().getInt("used", 0) < 3; }
+
+  private void export() {
+    if (busy || !allowed() || !video().exists()) return;
+    begin(); result().delete();
+    Bitmap none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+    List<Cue> list = new ArrayList<>(cues);
+    BitmapOverlay overlay = new BitmapOverlay() {
+      private Cue at(long us) { for (Cue c : list) if (us >= c.s && us < c.e) return c; return null; }
+      @Override public Bitmap getBitmap(long us) { Cue c = at(us); return c == null ? none : c.img; }
+      @Override public OverlaySettings getOverlaySettings(long us) {
+        Cue c = at(us);
+        return new OverlaySettings.Builder().setBackgroundFrameAnchor(c == null ? 0 : c.x, c == null ? 0 : c.y).build();
+      }
+    };
+    EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(video())))
+        .setEffects(new Effects(ImmutableList.of(), ImmutableList.of((Effect) new OverlayEffect(ImmutableList.of((TextureOverlay) overlay))))).build();
+    transformer = new Transformer.Builder(this).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(new Transformer.Listener() {
+      @Override public void onCompleted(Composition c, ExportResult r) {
+        transformer = null; prefs().edit().putInt("used", prefs().getInt("used", 0) + 1).apply(); done("اختار مكان الحفظ");
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, "mudawwin-" + System.currentTimeMillis() + ".mp4"), 4);
+      }
+      @Override public void onError(Composition c, ExportResult r, ExportException e) { transformer = null; error("فشل التصدير: " + e.getErrorCodeName()); done(); }
+    }).build();
+    transformer.start(item, result().getPath());
+    ProgressHolder h = new ProgressHolder();
+    web.postDelayed(new Runnable() { public void run() {
+      if (transformer == null) return;
+      if (transformer.getProgress(h) == Transformer.PROGRESS_STATE_AVAILABLE) js("onExport", String.valueOf(h.progress));
+      web.postDelayed(this, 500);
+    } }, 500);
   }
 
   private class Bridge {
@@ -247,16 +296,29 @@ public class MainActivity extends Activity {
       if (busy) return;
       pendingLang = lang;
       Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-          .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "video/*", "application/ogg"});
+          .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*"});
       startActivityForResult(i, 1);
     }); }
-    @JavascriptInterface public void mic(String lang) { runOnUiThread(() -> {
-      if (recording) { recording = false; return; }
-      if (busy) return;
-      pendingLang = lang;
-      if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startLive(lang);
-      else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
-    }); }
+    @JavascriptInterface public void cancel() {
+      cancel = true;
+      runOnUiThread(() -> { if (transformer != null) { transformer.cancel(); transformer = null; done("اتلغى التصدير"); } });
+    }
+    @JavascriptInterface public String status() {
+      int d = until(prefs().getString("code", ""));
+      return "{\"id\":" + JSONObject.quote(deviceId()) + ",\"free\":" + Math.max(0, 3 - prefs().getInt("used", 0)) + ",\"until\":" + d + "}";
+    }
+    @JavascriptInterface public boolean activate(String code) {
+      if (until(code) == 0) return false;
+      prefs().edit().putString("code", code).apply(); return true;
+    }
+    @JavascriptInterface public boolean canExport() { return allowed(); }
+    @JavascriptInterface public void clearCues() { cues.clear(); }
+    @JavascriptInterface public void addCue(double start, double end, String png, double x, double y) {
+      byte[] b = Base64.decode(png.substring(png.indexOf(',') + 1), Base64.DEFAULT);
+      Cue c = new Cue(); c.s = (long) (start * 1e6); c.e = (long) (end * 1e6); c.x = (float) x; c.y = (float) y;
+      c.img = BitmapFactory.decodeByteArray(b, 0, b.length); cues.add(c);
+    }
+    @JavascriptInterface public void exportVideo() { runOnUiThread(() -> export()); }
     @JavascriptInterface public String installed() {
       StringBuilder b = new StringBuilder();
       String[] all = getFilesDir().list();
@@ -267,7 +329,6 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void remove(String p) { engine.execute(() -> {
       pack(p).delete(); if (p.equals(loaded)) loaded = ""; js("onDownloaded", JSONObject.quote(p));
     }); }
-    @JavascriptInterface public void cancel() { cancel = true; }
     @JavascriptInterface public void copy(String t) { runOnUiThread(() -> {
       getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("مدوّن", t));
       Toast.makeText(MainActivity.this, "تم النسخ ✓", Toast.LENGTH_SHORT).show();

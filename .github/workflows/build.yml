@@ -28,4 +28,4 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk Mudawwin.apk
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.2.${{ github.run_number }}" Mudawwin.apk --title "مدوّن 1.2.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"
+        run: gh release create "v2.0.${{ github.run_number }}" Mudawwin.apk --title "مدوّن 2.0.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"
