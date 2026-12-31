@@ -1,0 +1,84 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+Checking the license for package NDK (Side by side) 27.0.12077973 in /usr/local/lib/android/sdk/licenses
+License for package NDK (Side by side) 27.0.12077973 accepted.
+Preparing "Install NDK (Side by side) 27.0.12077973 v.27.0.12077973".
+"Install NDK (Side by side) 27.0.12077973 v.27.0.12077973" ready.
+Installing NDK (Side by side) 27.0.12077973 in /usr/local/lib/android/sdk/ndk/27.0.12077973
+"Install NDK (Side by side) 27.0.12077973 v.27.0.12077973" complete.
+"Install NDK (Side by side) 27.0.12077973 v.27.0.12077973" finished.
+
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:javaPreCompileDebug
+> Task :app:generateDebugResValues
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:javaPreCompileDebugAndroidTest
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:processDebugManifestForPackage
+> Task :app:generateDebugAndroidTestResValues
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:processDebugAndroidTestManifest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:processDebugResources
+> Task :app:processDebugAndroidTestResources
+> Task :app:mergeDebugAssets
+
+> Task :app:compileDebugJavaWithJavac FAILED
+/home/runner/work/mudawwin/mudawwin/app/src/main/java/app/mudawwin/MainActivity.java:210: error: cannot find symbol
+                if (file == 0) file = open(sel, chunk, n);
+                                      ^
+  symbol:   method open(JSONObject,float[],int)
+  location: class MainActivity
+/home/runner/work/mudawwin/mudawwin/app/src/main/java/app/mudawwin/MainActivity.java:221: error: cannot find symbol
+      if (!cancel) { if (file == 0) file = open(sel, chunk, n); Engine.filePush(file, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
+                                           ^
+  symbol:   method open(JSONObject,float[],int)
+  location: class MainActivity
+Note: /home/runner/work/mudawwin/mudawwin/app/src/main/java/app/mudawwin/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+2 errors
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798756623103.json
+[Incubating] Problems report is available at: file:///home/runner/work/mudawwin/mudawwin/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugJavaWithJavac'.
+> Compilation failed; see the compiler output below.
+  Note: Recompile with -Xlint:deprecation for details.
+  Note: /home/runner/work/mudawwin/mudawwin/app/src/main/java/app/mudawwin/MainActivity.java uses or overrides a deprecated API.
+  /home/runner/work/mudawwin/mudawwin/app/src/main/java/app/mudawwin/MainActivity.java:210: error: cannot find symbol
+                  if (file == 0) file = open(sel, chunk, n);
+                                        ^
+    symbol:   method open(JSONObject,float[],int)
+    location: class MainActivity
+  /home/runner/work/mudawwin/mudawwin/app/src/main/java/app/mudawwin/MainActivity.java:221: error: cannot find symbol
+        if (!cancel) { if (file == 0) file = open(sel, chunk, n); Engine.filePush(file, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
+                                             ^
+    symbol:   method open(JSONObject,float[],int)
+    location: class MainActivity
+  2 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights.
+
+BUILD FAILED in 31s
+25 actionable tasks: 25 executed
