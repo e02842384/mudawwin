@@ -47,6 +47,13 @@ jobs:
           arch: x86_64
           ram-size: 3072M
           script: bash ci/test.sh
+      - name: Save failure log
+        if: failure()
+        run: |
+          mkdir /tmp/l && cp gradle.log /tmp/l/gradle.log 2>/dev/null || true
+          grep -A20 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml > /tmp/l/test.txt 2>/dev/null || true
+          cd /tmp/l && git init -q -b ci-log && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm log --allow-empty
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" ci-log
       - name: Build
         env: { KS_PASS: "${{ secrets.KS_PASS }}" }
         run: |
