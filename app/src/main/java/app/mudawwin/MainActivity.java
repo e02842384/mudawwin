@@ -30,6 +30,8 @@ public class MainActivity extends Activity {
     for (String old : new String[]{"ar", "en-ru-uk"}) new File(getFilesDir(), old).delete();
     web = new WebView(this);
     web.getSettings().setJavaScriptEnabled(true);
+    web.getSettings().setDomStorageEnabled(true);
+    if (b != null) { pendingLang = b.getString("sel"); pendingText = b.getString("text"); }
     web.addJavascriptInterface(new Bridge(), "Native");
     web.loadUrl("file:///android_asset/index.html");
     setContentView(web);
@@ -225,6 +227,8 @@ public class MainActivity extends Activity {
     if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) startLive(pendingLang);
     else error("لازم تسمح باستخدام الميكروفون");
   }
+  @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("sel", pendingLang); b.putString("text", pendingText); }
+  @Override public void onBackPressed() { web.evaluateJavascript("back()", r -> { if (!"true".equals(r)) finish(); }); }
   @Override protected void onStop() { super.onStop(); recording = false; }
   @Override protected void onDestroy() { cancel = true; recording = false; engine.shutdown(); net.shutdownNow(); super.onDestroy(); }
 
