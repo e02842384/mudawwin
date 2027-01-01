@@ -12,24 +12,22 @@ jobs:
         with: { gradle-version: "8.11.1" }
       - name: Engine + models
         run: |
-          git clone https://github.com/dkaraush/tinyasr engine
-          git -C engine checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          cp -r vendor/tinyasr engine
           rustup target add aarch64-linux-android x86_64-linux-android
           cd engine && cargo build --release --features c-api --target aarch64-linux-android && cargo build --release --features c-api --target x86_64-linux-android && cd ..
           cp engine/models/tinylid.bin.gz app/src/main/assets/tinylid.bin
           cp engine/models/silero_vad.onnx.gz app/src/main/assets/silero_vad.bin
           cp engine/models/tinypar.tpar.gz app/src/main/assets/tinypar.bin
           cp engine/LICENSE app/src/main/assets/TINYASR-LICENSE.txt
-      - name: Voices
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Check the 10 model sources
         run: |
-          mkdir -p app/libs
-          curl -sfL -o app/libs/sherpa-onnx.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
-          if ! gh release view voices-v1 >/dev/null 2>&1; then
-            N=sherpa-onnx-supertonic-3-tts-int8-2026-05-11
-            curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$N.tar.bz2 | tar xj
-            gh release create voices-v1 $N/*.onnx $N/tts.json $N/unicode_indexer.bin $N/voice.bin $N/LICENSE --latest=false --title "Voices: Supertonic 3 (OpenRAIL-M)" --notes "Offline voices downloaded by the app. See LICENSE."
-          fi
+          python3 ci/mirrors.py
+          python3 - <<'PY'
+          p='app/src/main/java/app/mudawwin/MainActivity.java'; s=open(p).read()
+          a=s.index('static String[] MIRRORS = {'); b=s.index('};',a)
+          L=open('mirrors.txt').read().split()
+          open(p,'w').write(s[:a]+'static String[] MIRRORS = {'+','.join('"%s"'%u for u in L)+s[b:])
+          PY
       - name: Test videos
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
@@ -72,4 +70,4 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk Mudawwin.apk
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v4.0.${{ github.run_number }}" Mudawwin.apk Mudawwin.aab --title "مدوّن 4.0.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"
+        run: gh release create "v5.0.${{ github.run_number }}" Mudawwin.apk Mudawwin.aab --title "مدوّن 5.0.${{ github.run_number }}" --notes "تحويل الصوت لنص وSRT بدون إنترنت (arm64, Android 7+)"

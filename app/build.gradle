@@ -3,7 +3,7 @@ android {
   namespace "app.mudawwin"
   compileSdk 36
   defaultConfig {
-    applicationId "app.mudawwin"; minSdk 24; targetSdk 36; versionCode 8; versionName "4.0"
+    applicationId "app.mudawwin"; minSdk 24; targetSdk 36; versionCode 9; versionName "5.0"
     testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
   }
   signingConfigs { release { storeFile file("release.p12"); storeType "pkcs12"; storePassword System.getenv("KS_PASS"); keyAlias "mudawwin"; keyPassword System.getenv("KS_PASS") } }
@@ -14,9 +14,6 @@ android {
   lint { checkReleaseBuilds false }
 }
 dependencies {
-  implementation files("libs/sherpa-onnx.aar")
-  implementation "org.jetbrains.kotlin:kotlin-stdlib:2.0.21"
-  implementation "com.google.mlkit:translate:17.0.3"
   androidTestImplementation "androidx.test:runner:1.6.2"
   androidTestImplementation "androidx.test:core:1.6.1"
   androidTestImplementation "androidx.test.ext:junit:1.2.1"

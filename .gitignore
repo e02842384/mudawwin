@@ -1,5 +1,7 @@
 .gradle/
 build/
 *.p12
-engine/
-*.bin
+/engine/
+app/src/main/assets/*.bin
+app/libs/
+mirrors.txt
