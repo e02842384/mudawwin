@@ -127,6 +127,13 @@ public class MainActivity extends Activity {
     "https://raw.githubusercontent.com/e02842384/mudawwin-models/main/models/",
     "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/",
     "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/",
+    "https://huggingface.co/1038lab/TinyASR/resolve/main/models/",
+    "https://huggingface.co/avanevis/tinyasr/resolve/main/models/",
+    "https://huggingface.co/thoratsr7/TinyASR/resolve/main/models/",
+    "https://huggingface.co/nokkela-ai/TinyASR/resolve/main/models/",
+    "https://huggingface.co/gessobaran7000/TinyASR/resolve/main/models/",
+    "https://raw.githubusercontent.com/jjkp1ltx/tinyasr/main/models/",
+    "https://raw.githubusercontent.com/kapunakap/tinyasr/main/models/",
   };
   private File partial(String p, int m) { return new File(getFilesDir(), p + ".m" + m + ".gz.part"); }
   private void dropPartials(String p) { for (int m = 0; m < MIRRORS.length; m++) partial(p, m).delete(); }
