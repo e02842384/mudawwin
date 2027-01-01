@@ -162,8 +162,9 @@ public class MainActivity extends Activity {
 
   /* Decode any audio/video track to 16 kHz mono and feed the recognizer. */
   private void transcribe(Uri uri, JSONObject sel) {
-    MediaExtractor ex = new MediaExtractor(); MediaCodec codec = null; long file = 0;
+    MediaExtractor ex = new MediaExtractor(); MediaCodec codec = null; long file = 0; OutputStream raw = null;
     try {
+      raw = new BufferedOutputStream(new FileOutputStream(original()));
       ex.setDataSource(this, uri, null);
       MediaFormat fmt = null;
       for (int i = 0; i < ex.getTrackCount(); i++) {
@@ -208,7 +209,7 @@ public class MainActivity extends Activity {
               if (pos < step) { sum = 0; count = 0; }
               if (n == chunk.length) {
                 if (file == 0) file = open(sel, chunk, n);
-                Engine.filePush(file, chunk, n); pushed += n; n = 0; drain(file);
+                Engine.filePush(file, chunk, n); pushed += n; keepAudio(raw, chunk, n); n = 0; drain(file);
                 int pct = duration > 0 ? (int) Math.min(99, pushed * 100_000_000L / 16000 / duration) : 0;
                 if (pct != lastPct) js("onProgress", String.valueOf(lastPct = pct));
               }
@@ -218,10 +219,11 @@ public class MainActivity extends Activity {
           outEnd = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
         }
       }
-      if (!cancel) { if (file == 0) file = open(sel, chunk, n); Engine.filePush(file, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
+      if (!cancel) { if (file == 0) file = open(sel, chunk, n); Engine.filePush(file, chunk, n); keepAudio(raw, chunk, n); Engine.fileFinish(file); drain(file); js("onProgress", "100"); }
     } catch (Throwable e) { android.util.Log.e("MUDAWWIN", "transcribe", e); error(friendly(e)); }
     finally {
       if (file != 0) Engine.fileFree(file);
+      try { if (raw != null) raw.close(); } catch (IOException ignored) { }
       if (codec != null) codec.release();
       ex.release(); done();
     }
@@ -231,6 +233,54 @@ public class MainActivity extends Activity {
     if (e instanceof OutOfMemoryError) return T("الذاكرة مش كفاية، اقفل التطبيقات التانية", "Not enough memory, close other apps");
     if (e instanceof IllegalStateException) return T("صيغة الصوت دي مش مدعومة على جهازك", "This audio format is not supported on your device");
     return T("مقدرناش نقرا صوت الفيديو ده", "Could not read this video's audio") + " (" + e.getClass().getSimpleName() + ")";
+  }
+  private File original() { return new File(getFilesDir(), "audio.f32"); }
+  private File dubbed() { return new File(getFilesDir(), "dub.wav"); }
+  private File voiceDir() { File d = new File(getFilesDir(), "voices"); d.mkdirs(); return d; }
+  private static void keepAudio(OutputStream o, float[] a, int n) throws IOException {
+    ByteBuffer b = ByteBuffer.allocate(n * 4).order(ByteOrder.LITTLE_ENDIAN);
+    b.asFloatBuffer().put(a, 0, n); o.write(b.array());
+  }
+  private static final String VOICES = "https://github.com/e02842384/mudawwin/releases/download/voices-v1/";
+  private volatile boolean stopVoices, loadingVoices;
+  private boolean hasVoices() { for (String f : Dub.FILES) if (!new File(voiceDir(), f).exists()) return false; return true; }
+  /* Resumable, file by file; stopping keeps what already arrived. */
+  private void downloadVoices() {
+    final long total = 145_000_000L;
+    try {
+      long got = 0; int last = -1;
+      for (String name : Dub.FILES) {
+        File done = new File(voiceDir(), name), part = new File(voiceDir(), name + ".part");
+        if (done.exists()) { got += done.length(); continue; }
+        long have = part.length();
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(VOICES + name).openConnection();
+        c.setConnectTimeout(20000); c.setReadTimeout(30000); c.setRequestProperty("Accept-Encoding", "identity");
+        if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+        int code = c.getResponseCode();
+        if (code == 200) have = 0; else if (code != 206 && code != 416) throw new IOException("HTTP " + code);
+        got += have;
+        if (code != 416) {
+          long want = have + c.getContentLength(); byte[] b = new byte[65536]; int n;
+          try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part, have > 0)) {
+            while (!stopVoices && (n = in.read(b)) > 0) {
+              out.write(b, 0, n); got += n;
+              int pct = (int) Math.min(99, got * 100 / total);
+              if (pct != last) js("onVoices", String.valueOf(last = pct));
+            }
+          }
+          if (stopVoices) break;
+          if (part.length() < want) throw new IOException("cut");
+        }
+        if (!part.renameTo(done)) throw new IOException("rename");
+      }
+    } catch (Exception e) { error(T("تحميل الأصوات وقف، دوس استكمال", "Voice download stopped, tap resume")); }
+    finally { loadingVoices = false; js("onVoices", "-1"); }
+  }
+  private Dub.Progress progress(String fn) {
+    return new Dub.Progress() {
+      public void at(int pct) { js(fn, String.valueOf(pct)); }
+      public boolean cancelled() { return cancel; }
+    };
   }
   private long open(JSONObject sel, float[] pcm, int n) throws Exception {
     String lang = resolve(sel, pcm, n, true); // loads the model: must run before `model` is read
@@ -279,7 +329,7 @@ public class MainActivity extends Activity {
   }
   private JSONObject parse(String t) { try { return new JSONObject(t); } catch (Exception e) { return new JSONObject(); } }
 
-  private void export() {
+  private void export(boolean dub) {
     if (busy || !video().exists()) return;
     begin(); result().delete();
     Bitmap none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
@@ -301,7 +351,8 @@ public class MainActivity extends Activity {
     List<TextureOverlay> layers = new ArrayList<>();
     layers.add(overlay);
     if (mark != null) layers.add(BitmapOverlay.createStaticBitmapOverlay(mark, new OverlaySettings.Builder().setBackgroundFrameAnchor(markX, markY).build()));
-    EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(video())))
+    boolean useDub = dub && dubbed().exists();
+    EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(video()))).setRemoveAudio(useDub)
         .setEffects(new Effects(ImmutableList.of(), ImmutableList.of((Effect) new OverlayEffect(ImmutableList.copyOf(layers))))).build();
     transformer = new Transformer.Builder(this).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(new Transformer.Listener() {
       @Override public void onCompleted(Composition c, ExportResult r) {
@@ -311,7 +362,10 @@ public class MainActivity extends Activity {
       }
       @Override public void onError(Composition c, ExportResult r, ExportException e) { transformer = null; error(T("فشل التصدير: ", "Export failed: ") + e.getErrorCodeName()); done(); }
     }).build();
-    transformer.start(item, result().getPath());
+    if (!useDub) transformer.start(item, result().getPath());
+    else transformer.start(new Composition.Builder(ImmutableList.of(
+        new EditedMediaItemSequence(ImmutableList.of(item)),
+        new EditedMediaItemSequence(ImmutableList.of(new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(dubbed()))).build())))).build(), result().getPath());
     ProgressHolder h = new ProgressHolder();
     web.postDelayed(new Runnable() { public void run() {
       if (transformer == null) return;
@@ -346,7 +400,42 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void setUi(String lang) { en = lang.equals("en"); getPreferences(MODE_PRIVATE).edit().putBoolean("en", en).apply(); }
     @JavascriptInterface public void importSrt() { runOnUiThread(() -> startActivityForResult(
         new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)); }
-    @JavascriptInterface public void exportVideo() { runOnUiThread(() -> export()); }
+    @JavascriptInterface public void exportVideo(boolean dub) { runOnUiThread(() -> export(dub)); }
+    @JavascriptInterface public boolean hasVoices() { return MainActivity.this.hasVoices(); }
+    @JavascriptInterface public void getVoices() {
+      stopVoices = false;
+      if (!loadingVoices) { loadingVoices = true; net.execute(() -> downloadVoices()); }
+    }
+    @JavascriptInterface public void pauseVoices() { stopVoices = true; }
+    @JavascriptInterface public void removeVoices() {
+      stopVoices = true;
+      net.execute(() -> { File[] all = voiceDir().listFiles(); if (all != null) for (File f : all) f.delete(); js("onVoices", "-1"); });
+    }
+    @JavascriptInterface public void removeTranslators() { Dub.deleteTranslators(); }
+    @JavascriptInterface public String pitches(String times) {
+      try {
+        org.json.JSONArray in = new org.json.JSONArray(times), out = new org.json.JSONArray();
+        for (int i = 0; i < in.length(); i++) out.put(Dub.pitch(original(), in.getJSONArray(i).getDouble(0), in.getJSONArray(i).getDouble(1)));
+        return out.toString();
+      } catch (Exception e) { return "[]"; }
+    }
+    @JavascriptInterface public void translate(String lines, String from, String to) {
+      runOnUiThread(() -> { if (busy) return; begin(); engine.execute(() -> {
+        try { js("onTranslated", Dub.translate(new org.json.JSONArray(lines), from, to, progress("onTranslating")).toString()); done(cancel ? "stopped" : "translated"); }
+        catch (Throwable e) { android.util.Log.e("MUDAWWIN", "translate", e); error(T("الترجمة فشلت. أول مرة محتاجة نت لتحميل موديل اللغة", "Translation failed. The first time needs internet for the language model")); done(); }
+      }); });
+    }
+    @JavascriptInterface public void dub(String lines, String lang, double duration, double keep) {
+      runOnUiThread(() -> { if (busy) return; begin(); engine.execute(() -> {
+        try {
+          if (model != 0) { Engine.free(model); model = 0; loaded = ""; } // free memory for the voices
+          dubbed().delete();
+          Dub.render(voiceDir(), new org.json.JSONArray(lines), lang, duration, original(), keep, dubbed(), progress("onDubbing"));
+          if (cancel) { dubbed().delete(); done("stopped"); return; }
+          js("onDubbed", JSONObject.quote(Uri.fromFile(dubbed()) + "?" + System.currentTimeMillis())); done("dubbed");
+        } catch (Throwable e) { android.util.Log.e("MUDAWWIN", "dub", e); dubbed().delete(); error(T("الدبلجة فشلت، ممكن الذاكرة مش كفاية", "Dubbing failed, memory may be too low")); done(); }
+      }); });
+    }
     @JavascriptInterface public String installed() {
       StringBuilder b = new StringBuilder();
       String[] all = getFilesDir().list();

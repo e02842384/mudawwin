@@ -58,6 +58,26 @@ public class FlowTest {
     } else assertEquals(status, "true", js("cues.length==0"));
     sc.close();
   }
+  private void dubbing() throws Exception {
+    run("en.mp4", "{\"lang\":\"en\",\"pack\":\"en-ru-uk\"}", true);
+    sc = ActivityScenario.launch(MainActivity.class);
+    until("typeof reopen=='function'", 60);
+    js("reopen();tab('dub');Native.getVoices()");
+    until("Native.hasVoices()", 600);
+    until("cv.width>0&&v.duration>0", 60);
+    js("$('src').value='en';$('dst').value='ar';doTranslate()");
+    until("st=='translated'||st=='error'", 600);
+    Log.i("MUDAWWIN", "translated=" + js("cues.map(c=>c.t).join(' | ')") + " voices=" + js("cues.map(c=>c.v).join()") + " status=" + js("$('status').textContent"));
+    assertEquals("true", js("st=='translated'"));
+    js("makeDub()");
+    until("st=='dubbed'||st=='error'", 900);
+    assertEquals(js("$('status').textContent"), "true", js("st=='dubbed'"));
+    js("exportVideo()");
+    until("st=='exported'||st=='error'", 600);
+    assertEquals(js("$('status').textContent"), "true", js("st=='exported'"));
+    sc.onActivity(a -> a.finishActivity(4));
+    sc.close();
+  }
   @Test public void videos() throws Exception {
     sc = ActivityScenario.launch(MainActivity.class);
     for (String p : new String[]{"ar", "en-ru-uk"}) {
@@ -74,5 +94,6 @@ public class FlowTest {
     run("ar.mp4", "{\"lang\":\"ar-EG\",\"pack\":\"ar\"}", true);
     run("web.webm", "{\"lang\":\"en\",\"pack\":\"en-ru-uk\"}", true);
     run("silent.mp4", auto, false);
+    dubbing();
   }
 }
