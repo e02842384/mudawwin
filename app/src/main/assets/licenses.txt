@@ -8,6 +8,8 @@ OPEN-SOURCE COMPONENTS
 5. Guava - Copyright The Guava Authors - Apache License 2.0
 6. Checker Framework qualifiers - Copyright the Checker Framework developers - MIT
 7. Rust standard library - Copyright The Rust Project contributors - Apache License 2.0 or MIT
+9. Google ML Kit on-device translation - Google ML Kit Terms of Service and Google APIs Terms of Service, https://developers.google.com/ml-kit/terms  (translated by Google)
+10. MyMemory online translation service (translated.net), used only when you choose it; subject to its terms.
 8. Fonts from Google Fonts - SIL Open Font License 1.1
 
 ==================== APACHE LICENSE 2.0 ====================

@@ -58,6 +58,26 @@ public class FlowTest {
     } else assertEquals(status, "true", js("cues.length==0"));
     sc.close();
   }
+  private void translating() throws Exception {
+    run("en.mp4", "{\"lang\":\"en\",\"pack\":\"en-ru-uk\"}", true);
+    sc = ActivityScenario.launch(MainActivity.class);
+    until("typeof reopen=='function'", 60);
+    js("reopen();tab('tools')"); until("cv.width>0", 60);
+    js("$('source').value='en';$('target').value='ar';doTr(false)");
+    until("st=='translated'||st=='error'", 600);
+    Log.i("MUDAWWIN", "offline=" + js("plain()") + " st=" + js("st"));
+    assertEquals("true", js("st=='translated'&&Object.keys(tracks).length==2"));
+    js("useTrack('en');$('source').value='en';$('target').value='fr';doTr(true)");
+    until("st=='translated'||st=='error'", 120);
+    Log.i("MUDAWWIN", "online=" + js("plain()") + " st=" + js("st")); // third-party quota: logged, not asserted
+    js("useTrack('ar');S.second='en';changed();doSummary()");
+    assertEquals("true", js("summary.length>0"));
+    js("back();exportVideo()");
+    until("st=='exported'||st=='error'", 600);
+    assertEquals(js("$('status').textContent"), "true", js("st=='exported'"));
+    sc.onActivity(a -> a.finishActivity(4));
+    sc.close();
+  }
   @Test public void videos() throws Exception {
     // the first two sources are broken on purpose: the app must move on to the next one
     MainActivity.MIRRORS[0] = "https://github.com/e02842384/no-such-repo/raw/main/";
@@ -77,5 +97,6 @@ public class FlowTest {
     run("ar.mp4", "{\"lang\":\"ar-EG\",\"pack\":\"ar\"}", true);
     run("web.webm", "{\"lang\":\"en\",\"pack\":\"en-ru-uk\"}", true);
     run("silent.mp4", auto, false);
+    translating();
   }
 }

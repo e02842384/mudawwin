@@ -4,11 +4,11 @@
 :root.light{--bg:#f5f4fc;--card:#fff;--line:#dcd9f0;--text:#17182b;--dim:#676a8c}
 *{box-sizing:border-box;margin:0;font-family:sans-serif}body{background:var(--bg);color:var(--text);padding:14px;display:flex;flex-direction:column;gap:12px}
 header,.row{display:flex;gap:8px;align-items:center}header h1{flex:1;font-size:25px;background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;color:transparent}
-button,input:not([type=range]),textarea{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:11px;font-size:15px}
+select,button,input:not([type=range]),textarea{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:11px;font-size:15px}
 .row>*{flex:1;min-width:0}.row>small{flex:none}button:disabled{opacity:.4}
 .main,.on{background:linear-gradient(135deg,var(--a),var(--b));color:#fff;border:0;font-weight:700}
 .panel,.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
-.panel button,.card button,.panel input:not([type=range]){background:var(--bg)}.panel .on,.panel .main{background:linear-gradient(135deg,var(--a),var(--b))}
+.panel select,.panel button,.card button,.panel input:not([type=range]){background:var(--bg)}.panel .on,.panel .main{background:linear-gradient(135deg,var(--a),var(--b))}
 #stage{position:relative;align-self:center;border-radius:20px;overflow:hidden;line-height:0;max-width:100%}video{max-width:100%;max-height:46vh}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #ed{width:100%;height:46vh;direction:ltr;font:14px/1.7 monospace;unicode-bidi:plaintext;background:var(--bg)}
@@ -20,13 +20,14 @@ input[type=range]{width:100%;accent-color:var(--a)}progress{width:100%;height:7p
 <header><h1 data-t="app">مدوّن</h1><button onclick="open_('settings')">⚙</button></header>
 <div class="row"><button id="lb" onclick="open_('langs')"></button><button onclick="open_('models')" data-t="models"></button></div>
 <button class="main" id="file" onclick="pick()" data-t="pick" style="padding:17px"></button>
+<button id="rec" onclick="recordVideo()" data-t="record"></button>
 <button id="resume" onclick="reopen()" data-t="resume" hidden></button>
 <div id="status"></div><button id="working" onclick="Native.cancel()" data-t="cancel" hidden></button>
 <div id="stage" hidden><video id="v" playsinline preload="auto"></video><canvas id="cv"></canvas></div>
 <div id="editor" hidden style="display:flex;flex-direction:column;gap:12px">
 <input id="seek" type="range" min="0" max="1000" value="0">
 <div class="row"><button onclick="v.paused?v.play():v.pause()">▶ / ❚❚</button><button class="main" id="exp" onclick="exportVideo()" data-t="export"></button></div>
-<div class="row"><button id="t-style" onclick="tab('style')" data-t="style"></button><button id="t-pos" onclick="tab('pos')" data-t="pos"></button><button id="t-cues" onclick="tab('cues')">SRT</button></div>
+<div class="row"><button id="t-style" onclick="tab('style')" data-t="style"></button><button id="t-pos" onclick="tab('pos')" data-t="pos"></button><button id="t-cues" onclick="tab('cues')">SRT</button><button id="t-tools" onclick="tab('tools')" data-t="tools"></button></div>
 <div class="panel" id="style"><div class="row" id="presets"></div><button id="fontBtn" onclick="open_('fonts')"></button>
 <small data-t="color"></small><div class="row" id="colors"></div><small data-t="outline"></small><div class="row" id="strokes"></div>
 <div class="row"><button id="kb" onclick="toggle('karaoke')" data-t="karaoke"></button><button id="bb" onclick="toggle('box')" data-t="box"></button><button id="ub" onclick="toggle('upper')">AA</button></div>
@@ -37,7 +38,15 @@ input[type=range]{width:100%;accent-color:var(--a)}progress{width:100%;height:7p
 <div class="row"><button onclick="cueAdd()" data-t="add"></button><button onclick="undoEdit()" data-t="undo"></button></div>
 <div class="row"><button onclick="shift(-.2)" data-t="earlier"></button><button onclick="shift(.2)" data-t="later"></button></div>
 <div class="row"><input id="findW"><input id="replW"><button onclick="findReplace()" data-t="replace"></button></div></div>
-<div class="panel"><div class="row"><button class="main" onclick="Native.save('captions.srt',srt())">SRT ⬇</button><button onclick="Native.save('captions.vtt',vtt())">VTT ⬇</button><button onclick="Native.save('captions.txt',plain())">TXT ⬇</button></div>
+<div class="panel" id="toolsTab" hidden>
+<b data-t="tracks"></b><div id="tracks" style="display:flex;flex-direction:column;gap:8px"></div>
+<div class="row"><select id="imp"></select><button onclick="importTrack()" data-t="import"></button></div>
+<div class="row"><small data-t="second"></small><select id="sec" onchange="S.second=this.value;changed()"></select></div>
+<b data-t="trh"></b><div class="row"><select id="source"></select><span style="flex:0">→</span><select id="target"></select></div>
+<div class="row"><button class="main" onclick="doTr(false)" data-t="off"></button><button onclick="doTr(true)" data-t="on"></button></div><small data-t="trnote"></small>
+<button onclick="open_('mt');Native.mtList()" data-t="mtm"></button>
+<b data-t="sumh"></b><button onclick="doSummary()" data-t="sum"></button><small data-t="sumnote"></small></div>
+<div class="panel"><div class="row"><button class="main" onclick="Native.save('captions.'+(cur||'x')+'.srt',srt())">SRT ⬇</button><button onclick="Native.save('captions.vtt',vtt())">VTT ⬇</button><button onclick="Native.save('captions.txt',plain())">TXT ⬇</button></div>
 <div class="row"><button onclick="Native.importSrt()" data-t="import"></button><button onclick="Native.copy(srt())" data-t="copy"></button><button onclick="Native.share(srt())" data-t="share"></button></div></div></div>
 <div class="sheet" id="sheet" hidden><button onclick="back()" data-t="back"></button><input id="q" oninput="refill()"><div id="list" style="display:flex;flex-direction:column;gap:10px"></div></div>
 <script>
@@ -54,7 +63,7 @@ get:['⬇ تحميل','⬇ Download'],pause:['❚❚ إيقاف مؤقت','❚�
 let ui=store.get('ui')||((navigator.language||'ar').startsWith('en')?'en':'ar');const T=k=>TX[k][ui=='en'?1:0];
 Object.assign(TX,{addfont:['＋ أضف خط من موبايلك (TTF / OTF)','＋ Add your own font (TTF / OTF)'],fontlic:['استخدم الخطوط اللي عندك حق استخدامها بس','Only use fonts you have the right to use'],resetstyle:['رجّع شكل الكابشن الافتراضي','Reset caption style'],clear:['امسح آخر مشروع والملفات المؤقتة','Delete last project and temporary files'],lic:['التراخيص','Licenses']});
 const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-const S=Object.assign({font:'cairo',color:'#ffffff',stroke:'#000000',hl:'#7c5cff',box:false,karaoke:false,upper:false,mark:'',x:.5,y:.8,size:6,words:6,lang:'auto'},JSON.parse(store.get('s')||'{}'));
+const S=Object.assign({font:'cairo',color:'#ffffff',stroke:'#000000',hl:'#7c5cff',box:false,karaoke:false,upper:false,mark:'',second:'',x:.5,y:.8,size:6,words:6,lang:'auto'},JSON.parse(store.get('s')||'{}'));
 let words=[],cues=[],failed='',mode='',pct={},paused={},sure='',hist=[],st='';
 document.head.appendChild(document.createElement('style')).textContent=Object.keys(FONTS).map(f=>`@font-face{font-family:${f};src:url(fonts/${f}.ttf)}`).join('');
 function name(c){if(ui=='ar'&&NAMES[c])return NAMES[c];if(c=='ar-EG')return'Egyptian Arabic';try{return new Intl.DisplayNames([ui],{type:'language'}).of(c.split(/[-_]/)[0])+(/[-_]/.test(c)?' ('+c+')':'')}catch(e){return c}}
@@ -69,13 +78,14 @@ async function onFonts(){for(const[i,n,url]of JSON.parse(Native.fonts())){if(use
 function dropFont(i){Native.removeFont(i);delete FONTS[i];delete userFonts[i];if(S.font==i)S.font='cairo';changed();refill()}
 function resetStyle(){Object.assign(S,{font:'cairo',color:'#ffffff',stroke:'#000000',hl:'#7c5cff',box:false,karaoke:false,upper:false,mark:'',x:.5,y:.8,size:6,words:6});changed();back()}
 function clearData(){if(sure!='clear'){sure='clear';refill();return}sure='';Native.clearProject();store.set('proj','');cues=[];words=[];hist=[];v.removeAttribute('src');$('stage').hidden=$('editor').hidden=$('resume').hidden=true;back()}
+Object.assign(TX,{record:['🎥 صوّر فيديو','🎥 Record a video'],tools:['أدوات','Tools'],tracks:['ملفات الترجمة (SRT) باللغات','Subtitle (SRT) languages'],notracks:['لسه مفيش. اختار فيديو أو استورد SRT','None yet. Pick a video or import an SRT'],second:['سطر تاني على الفيديو','Second line on video'],nosecond:['بدون','None'],trh:['الترجمة','Translation'],off:['ترجم أوفلاين','Translate offline'],on:['ترجم أونلاين','Translate online'],trnote:['الأوفلاين بواسطة Google Translate على الجهاز. الأونلاين بيبعت نص الكابشن لخدمة MyMemory، وليها حد يومي صغير','Offline: translated by Google Translate on device. Online sends the caption text to MyMemory, with a small daily limit'],mtm:['موديلات الترجمة','Translation models'],mtnote:['الإنجليزي جاي جاهز. التحميل محتاج نت مرة واحدة (حوالي 30 ميجا للغة)','English is built in. Each language needs internet once (about 30 MB)'],sumh:['التلخيص','Summary'],sum:['لخّص الفيديو','Summarize the video'],sumnote:['بيختار أهم الجمل من الكلام، على الجهاز','Picks the key sentences, on device'],needc:['اختار فيديو أو استورد SRT الأول','Pick a video or import an SRT first'],same:['اختار لغتين مختلفتين','Choose two different languages'],translating:['بترجم…','Translating…'],translated:['اتترجم ✓ اتضافت كلغة جديدة','Translated ✓ added as a new language']});
 TX.badfont=['ملف الخط تالف','The font file is damaged'];
 /* ---- languages and models ---- */
 const have=()=>{const i=Native.installed().split(',');return Object.keys(PACKS).filter(p=>i.includes(p))};
 function langMap(){const m={};have().forEach(p=>PACKS[p][0].split(',').forEach(c=>m[c]=m[c]||p));return m}
 function choice(){const m=langMap(),k=Object.keys(m);if(!k.length)return null;if(S.lang!='auto'&&m[S.lang])return JSON.stringify({lang:S.lang,pack:m[S.lang]});const cands={};k.filter(c=>!/^ar-|_|Deva|Hira|Kana|Hant/.test(c)).forEach(c=>cands[c]=m[c]);return JSON.stringify({lang:'auto',cands})}
 function label(){$('lb').textContent='🌐 '+(S.lang!='auto'&&langMap()[S.lang]?name(S.lang):T('auto'))}
-function open_(m){mode=m;sure='';$('q').value='';$('q').hidden=m=='settings'||m=='licenses';$('sheet').hidden=false;refill()}
+function open_(m){mode=m;sure='';$('q').value='';$('q').hidden=m=='settings'||m=='licenses'||m=='summary';$('sheet').hidden=false;refill()}
 function back(){if($('sheet').hidden)return false;$('sheet').hidden=true;return true}
 const norm=s=>s.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
 const EN=c=>{try{return new Intl.DisplayNames(['en','ar'],{type:'language'}).of(c.split(/[-_]/)[0])+' '+new Intl.DisplayNames(['ar'],{type:'language'}).of(c.split(/[-_]/)[0])}catch(e){return c}};
@@ -89,6 +99,8 @@ function refill(){const q=norm($('q').value.trim()),hit=s=>norm(s).includes(q);l
  if(mode=='settings')h=`<div class="card"><small>${T('lang')}</small><div class="row"><button class="${ui=='ar'?'on':''}" onclick="setUi('ar');refill()">العربية</button><button class="${ui=='en'?'on':''}" onclick="setUi('en');refill()">English</button></div><button onclick="theme()">${T('theme')}</button></div>
  <div class="card"><button onclick="resetStyle()">${T('resetstyle')}</button><button onclick="clearData()">${T(sure=='clear'?'sure':'clear')}</button></div>
  <div class="card"><b>${T('app')} ${Native.version()}</b><small>${T('privacy')}</small><button onclick="open_('licenses')">${T('lic')}</button></div>`;
+ if(mode=='summary')h=`<div class="card"><div dir="auto" style="white-space:pre-wrap;line-height:1.9">${esc(summary)}</div><div class="row"><button onclick="Native.copy(summary)">${T('copy')}</button><button onclick="Native.share(summary)">${T('share')}</button><button onclick="Native.save('summary.txt',summary)">TXT ⬇</button></div></div>`;
+ if(mode=='mt')h=`<small>${T('mtnote')}</small>`+TL.filter(c=>c!='en'&&hit(name(c)+' '+c+' '+EN(c))).map(c=>`<div class="row"><span>${name(c)}</span><button ${mtBusy?'disabled':''} onclick="mtDo('${c}',${mtHave.includes(c)})">${mtBusy==c?T('loading')+'…':mtHave.includes(c)?T('del'):T('get')}</button></div>`).join('');
  if(mode=='licenses')h=`<pre style="white-space:pre-wrap;font:12px/1.5 monospace;direction:ltr;text-align:left">${esc(Native.licenses())}</pre>`;
  $('list').innerHTML=h||`<small>${T('none')}</small>`}
 function get(p){delete paused[p];pct[p]=0;Native.download(p);refill()}
@@ -96,11 +108,11 @@ function del(p){if(sure!=p){sure=p;refill();return}sure='';Native.remove(p)}
 function onDownload(p,n){pct[p]=n;const b=$('b-'+p);if(b){b.value=n;$('s-'+p).textContent=T('loading')+' '+n+'%'}}
 function onPaused(p,mb){delete pct[p];paused[p]=mb;if(!$('sheet').hidden)refill()}
 function onDownloaded(p){delete pct[p];delete paused[p];label();if(!$('sheet').hidden)refill()}
-function onDetected(c){say(T('lang')+': '+name(c))}
+function onDetected(c){detected=c;say(T('lang')+': '+name(c))}
 /* ---- video ---- */
 function pick(){choice()?Native.pick(choice()):open_('models')}
-function onVideo(url){words=[];cues=[];hist=[];store.set('proj','');$('resume').hidden=true;v.src=url;$('stage').hidden=false;$('editor').hidden=true}
-function reopen(){const p=store.get('proj');onVideo(Native.lastVideo());cues=JSON.parse(p||'[]');show();$('editor').hidden=false}
+function onVideo(url){tracks={};cur='';detected='';words=[];cues=[];hist=[];store.set('proj','');$('resume').hidden=true;v.src=url;$('stage').hidden=false;$('editor').hidden=true}
+function reopen(){const p=store.get('proj'),t=JSON.parse(store.get('tracks')||'{}');onVideo(Native.lastVideo());tracks=t.tracks||{};cur=t.cur||'';cues=JSON.parse(p||'[]');show();$('editor').hidden=false}
 v.onloadedmetadata=()=>{cv.width=v.videoWidth;cv.height=v.videoHeight;v.currentTime=.05};
 v.onerror=()=>say(T('noplay'));
 function onBusy(){st='busy';failed='';say(T('prep'));$('file').disabled=$('exp').disabled=true;$('working').hidden=false}
@@ -108,10 +120,10 @@ function onProgress(p){say(T('writing')+' '+p+'%')}
 function onExport(p){say(T('exporting')+' '+p+'%')}
 function onWords(a){words.push(...a)}
 function onError(m){failed=m;say(m)}
-function onDone(k){$('file').disabled=$('exp').disabled=false;$('working').hidden=true;if(words.length&&!cues.length)build();if(!$('stage').hidden)$('editor').hidden=false;
+function onDone(k){$('file').disabled=$('exp').disabled=false;$('working').hidden=true;if(words.length&&!cues.length){cur=guess();build()}if(!$('stage').hidden)$('editor').hidden=false;
  st=failed?'error':k||(cues.length?'ready':'empty');say(failed||T(st));failed=''}
 /* ---- captions ---- */
-const save_=()=>store.set('proj',JSON.stringify(cues));
+const save_=()=>{if(cur)tracks[cur]=cues;store.set('proj',JSON.stringify(cues));store.set('tracks',JSON.stringify({cur,tracks}))};
 function keep(){if(cues.length){const s=JSON.stringify(cues);if(hist[hist.length-1]!=s)hist.push(s);if(hist.length>40)hist.shift()}}
 function build(){if(!words.length)return;keep();cues=[];let c=[];const flush=()=>{if(c.length)cues.push({s:c[0].start,e:c[c.length-1].end,t:c.reduce((s,w)=>s+(!s||w.join?'':' ')+w.text,''),w:c.map(w=>w.start-c[0].start)});c=[]};
  for(const w of words){if(!w.text.trim()){flush();continue}const l=c[c.length-1];if(l&&!w.join&&(w.start-l.end>.8||c.length>=S.words||w.end-c[0].start>5))flush();c.push(w);if(/[.!?؟…]$/.test(w.text))flush()}
@@ -125,22 +137,50 @@ function parse(text){const re=/(\d+):(\d\d):(\d\d)[,.](\d{1,3})\s*-->\s*(\d+):(\
   const s=sec(1),e=sec(5),t=l.slice(i+1).join(' ').trim();if(e<=s)throw n+1;const old=cues.find(q=>q.t==t&&Math.abs(q.s-s)<.01);out.push({s,e,t,w:old&&old.w})});return out.sort((a,b)=>a.s-b.s)}
 function edited(){try{cues=parse($('ed').value);$('edmsg').textContent='✓ '+cues.length+' '+T('lines');save_();paint()}catch(n){$('edmsg').textContent='⚠ '+T('bad')+' '+n}}
 function show(){$('ed').value=srt();$('edmsg').textContent='✓ '+cues.length+' '+T('lines');save_();paint()}
-function onSrt(text){try{const c=parse(text);keep();cues=c;words=[];show();$('editor').hidden=false}catch(n){say(T('bad')+' '+n)}}
+function onSrt(text){try{const c=parse(text);if(pending){if(cur)tracks[cur]=cues;cur=pending;pending='';hist=[]}else keep();if(!cur)cur=guess();cues=c;words=[];show();toolsUi();$('editor').hidden=false}catch(n){say(T('bad')+' '+n)}}
 function cueAdd(){keep();const s=v.currentTime;cues.push({s,e:Math.min(s+2,v.duration||s+2),t:'…'});cues.sort((a,b)=>a.s-b.s);show()}
 function undoEdit(){const h=hist.pop();if(h){cues=JSON.parse(h);show()}}
 function shift(d){keep();cues.forEach(q=>{q.s=Math.max(0,q.s+d);q.e=Math.max(q.s+.1,q.e+d)});show()}
 function findReplace(){const a=$('findW').value;if(!a)return;keep();cues.forEach(q=>q.t=q.t.split(a).join($('replW').value));show()}
 function editNow(){const t=v.currentTime;let i=cues.findIndex(c=>t>=c.s-.05&&t<c.e);if(i<0)i=cues.findIndex(c=>c.e>t);if(i<0)return;v.pause();tab('cues');show();const e=$('ed'),all=e.value,a=all.indexOf(`${i+1}\n${stamp(cues[i].s)}`),from=all.indexOf('\n',all.indexOf('-->',a))+1;
  e.scrollIntoView({block:'center'});e.focus();e.setSelectionRange(from,from+cues[i].t.length);e.scrollTop=Math.max(0,all.slice(0,from).split('\n').length*24-90)}
-function tab(t){for(const i of ['style','pos','cues']){$(i=='cues'?'cuesTab':i).hidden=i!=t;$('t-'+i).className=i==t?'on':''}if(t=='cues')show()}
+function tab(t){for(const i of ['style','pos','cues','tools']){$(i=='cues'?'cuesTab':i=='tools'?'toolsTab':i).hidden=i!=t;$('t-'+i).className=i==t?'on':''}if(t=='cues')show();if(t=='tools')toolsUi()}
+/* ---- languages of one project, translation, summary ---- */
+let tracks={},cur='',detected='',pending='',mtHave=[],mtBusy='';
+const TL='ar en fr de es it pt ru tr hi ur fa id ja ko zh nl pl uk ro sv da fi el cs sk hr bg hu he th vi bn ta'.split(' ');
+const guess=()=>(detected||(S.lang!='auto'?S.lang:'')||(/[\u0600-\u06FF]/.test(plain()+words.map(w=>w.text).join(''))?'ar':'en')).split(/[-_]/)[0];
+const opts=(id,list,val,none)=>{$(id).innerHTML=(none?`<option value="">${none}</option>`:'')+list.map(c=>`<option value="${c}">${name(c)}</option>`).join('');if(val!==undefined)$(id).value=val};
+function toolsUi(){const keys=Object.keys(tracks);
+ $('tracks').innerHTML=keys.map(k=>`<div class="row"><button class="${k==cur?'on':''}" style="flex:4" onclick="useTrack('${k}')">${name(k)} · ${tracks[k].length} ${T('lines')}</button><button onclick="dropTrack('${k}')">🗑</button></div>`).join('')||`<small>${T('notracks')}</small>`;
+ opts('imp',TL,$('imp').value||'en');opts('source',TL,cur&&TL.includes(cur)?cur:guess());const s=$('source').value;opts('target',TL,$('target').value&&$('target').value!=s?$('target').value:s=='ar'?'en':'ar');
+ opts('sec',keys.filter(k=>k!=cur),keys.includes(S.second)&&S.second!=cur?S.second:'',T('nosecond'))}
+function useTrack(k){if(cur)tracks[cur]=cues;cur=k;cues=tracks[k];hist=[];show();toolsUi()}
+function dropTrack(k){delete tracks[k];if(S.second==k)S.second='';if(k==cur){cur=Object.keys(tracks)[0]||'';cues=tracks[cur]||[];hist=[];show()}save_();changed();toolsUi()}
+function importTrack(){pending=$('imp').value;Native.importSrt()}
+function doTr(online){if(!cues.length)return say(T('needc'));const a=$('source').value,b=$('target').value;if(a==b)return say(T('same'));if(!cur)cur=a;pending='';trTo=b;Native[online?'trOnline':'trOffline'](JSON.stringify(cues.map(q=>q.t)),a,b)}
+let trTo='';
+function onTranslating(p){say(T('translating')+' '+p+'%')}
+function onTranslated(a){if(a.length!=cues.length)return;tracks[cur]=cues;const src=cur;cur=trTo;cues=cues.map((q,i)=>({s:q.s,e:q.e,t:a[i]}));tracks[cur]=cues;hist=[];if(!S.second)S.second='';show();toolsUi();changed()}
+function onMt(a){mtHave=a;mtBusy='';if(!$('sheet').hidden&&mode=='mt')refill()}
+function mtDo(c,del){mtBusy=c;refill();del?Native.mtDelete(c):Native.mtGet(c)}
+/* extractive summary: the most representative sentences, on the device, in any language */
+const STOP=new Set('في من على إلى الى عن أن ان إن هو هي ده دي مش ما لا و يا كان التي الذي مع هذا هذه the a an and or of to in on for is are was were it this that i you we they be with as at so but'.split(' '));
+function summarize(){let s=plain().replace(/\n/g,' ').split(/(?<=[.!?؟…。])\s+/).filter(x=>x.trim());if(s.length<4)s=cues.map(q=>q.t);
+ const tok=x=>(x.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).filter(w=>w.length>2&&!STOP.has(w)),f={};s.forEach(x=>tok(x).forEach(w=>f[w]=(f[w]||0)+1));
+ const n=Math.min(8,Math.max(1,Math.round(s.length*.25)));return s.map((x,i)=>{const t=tok(x);return[t.reduce((a,w)=>a+f[w],0)/Math.sqrt(t.length||1),i]}).sort((a,b)=>b[0]-a[0]).slice(0,n).map(p=>p[1]).sort((a,b)=>a-b).map(i=>'• '+s[i].trim()).join('\n')}
+let summary='';
+function doSummary(){if(!cues.length)return say(T('needc'));summary=summarize();open_('summary')}
+function recordVideo(){choice()?Native.record(choice()):open_('models')}
 /* ---- drawing: preview and export use the same code ---- */
 const parts=q=>(S.upper?q.t.toUpperCase():q.t).split(/\s+/).filter(Boolean);
 function times(q){const p=parts(q);if(q.w&&q.w.length==p.length)return q.w.map(o=>q.s+o);const n=p.join('').length||1;let done=0;return p.map(w=>{const t=q.s+(q.e-q.s)*done/n;done+=w.length;return t})}
 function render(q,W,H,hi){const c=document.createElement('canvas'),g=c.getContext('2d'),px=Math.max(10,Math.min(W,H)*S.size/100),font=`${px}px ${S.font}`;g.font=font;
  const lines=[[]];parts(q).forEach((w,i)=>{const l=lines[lines.length-1];if(l.length&&g.measureText(l.map(x=>x[0]).concat(w).join(' ')).width>W*.88)lines.push([[w,i]]);else l.push([w,i])});
- const text=l=>l.map(x=>x[0]).join(' '),pad=px*.45,lh=px*1.5,rtl=/[\u0590-\u08FF]/.test(q.t);c.width=Math.ceil(Math.min(W,Math.max(...lines.map(l=>g.measureText(text(l)).width))+pad*2));c.height=Math.ceil(Math.min(H,lines.length*lh+pad));
- g.font=font;g.textBaseline='middle';g.textAlign='center';g.direction=rtl?'rtl':'ltr';g.lineJoin='round';if(S.box){g.fillStyle='rgba(0,0,0,.65)';g.fillRect(0,0,c.width,c.height)}
- lines.forEach((l,n)=>{const y=pad/2+lh*n+lh/2,s=text(l),width=g.measureText(s).width,k=l.findIndex(x=>x[1]===hi);
+ const q2=S.second&&S.second!=cur&&tracks[S.second]&&tracks[S.second].find(c=>c.s<q.e-.05&&c.e>q.s+.05);
+ if(q2){lines.push([]);q2.t.split(/\s+/).filter(Boolean).forEach(w=>{const l=lines[lines.length-1];if(l.length&&g.measureText(l.map(x=>x[0]).concat(w).join(' ')).width>W*.88)lines.push([[w,-2]]);else l.push([w,-2])})}
+ const text=l=>l.map(x=>x[0]).join(' '),pad=px*.45,lh=px*1.5,isR=s=>/[\u0590-\u08FF]/.test(s);c.width=Math.ceil(Math.min(W,Math.max(...lines.map(l=>g.measureText(text(l)).width))+pad*2));c.height=Math.ceil(Math.min(H,lines.length*lh+pad));
+ g.font=font;g.textBaseline='middle';g.textAlign='center';g.lineJoin='round';if(S.box){g.fillStyle='rgba(0,0,0,.65)';g.fillRect(0,0,c.width,c.height)}
+ lines.forEach((l,n)=>{const y=pad/2+lh*n+lh/2,s=text(l),width=g.measureText(s).width,k=l.findIndex(x=>x[1]===hi),rtl=isR(s);g.direction=rtl?'rtl':'ltr';
   if(k>=0){const before=k?g.measureText(text(l.slice(0,k))+' ').width:0,w=g.measureText(l[k][0]).width,x=rtl?(c.width+width)/2-before-w:(c.width-width)/2+before;g.fillStyle=S.hl;g.fillRect(x-px*.12,y-lh*.47,w+px*.24,lh*.94)}
   if(!S.box){g.strokeStyle=S.stroke;g.lineWidth=px*.16;g.strokeText(s,c.width/2,y)}g.fillStyle=S.color;g.fillText(s,c.width/2,y)});return c}
 function markImg(W,H){const c=document.createElement('canvas'),g=c.getContext('2d'),px=Math.min(W,H)*.04,f=`${px}px ${S.font}`;g.font=f;c.width=Math.ceil(Math.min(W,g.measureText(S.mark).width+px));c.height=Math.ceil(px*1.7);g.font=f;g.textBaseline='middle';g.textAlign='center';g.globalAlpha=.85;g.fillStyle='#fff';g.shadowColor='#000';g.shadowBlur=px*.25;g.fillText(S.mark,c.width/2,c.height/2);return c}

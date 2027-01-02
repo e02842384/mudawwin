@@ -199,6 +199,36 @@ public class MainActivity extends Activity {
   private String asset_text(String name) throws IOException {
     try (InputStream in = getAssets().open(name)) { ByteArrayOutputStream o = new ByteArrayOutputStream(); copy(in, o); return o.toString("UTF-8"); }
   }
+  private Translate.Progress progress() {
+    return new Translate.Progress() {
+      public void at(int pct) { js("onTranslating", String.valueOf(pct)); }
+      public boolean cancelled() { return cancel; }
+    };
+  }
+  private void translate(String lines, String from, String to, boolean online) {
+    if (busy) return;
+    begin();
+    engine.execute(() -> {
+      try {
+        org.json.JSONArray in = new org.json.JSONArray(lines);
+        org.json.JSONArray out = online ? Translate.online(in, from, to, progress()) : Translate.offline(in, from, to, progress());
+        if (cancel) { done("stopped"); return; }
+        js("onTranslated", out.toString()); done("translated");
+      } catch (Throwable e) {
+        android.util.Log.e("MUDAWWIN", "translate " + online, e);
+        error("quota".equals(e.getMessage()) ? T("خلص الحد اليومي للترجمة أونلاين، استخدم الأوفلاين", "Daily online limit reached, use offline translation")
+            : T("الترجمة فشلت، اتأكد من النت (الأوفلاين محتاجه أول مرة بس)", "Translation failed, check internet (offline needs it the first time only)"));
+        done();
+      }
+    });
+  }
+  private void mt(String lang, int op) { // 0 list, 1 download, 2 delete
+    net.execute(() -> {
+      try { if (op == 1) Translate.getModel(lang); if (op == 2) Translate.deleteModel(lang); }
+      catch (Throwable e) { android.util.Log.e("MUDAWWIN", "model " + lang, e); error(T("تعذر تحميل موديل الترجمة", "Could not get the translation model")); }
+      try { js("onMt", Translate.models().toString()); } catch (Throwable e) { js("onMt", "[]"); }
+    });
+  }
   private File fontDir() { File d = new File(getFilesDir(), "fonts"); d.mkdirs(); return d; }
 
   /* A font the user picked: TrueType/OpenType only, up to 20 MB, kept privately on the phone. */
@@ -310,6 +340,7 @@ public class MainActivity extends Activity {
     if (res != RESULT_OK || data == null) return;
     Uri uri = data.getData();
     if (code == 5) { importFont(uri); return; }
+    if (code == 6) code = 1; // recorded with the camera: same path as a picked video
     if (code == 3) {
       try (InputStream in = getContentResolver().openInputStream(uri)) {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
@@ -428,6 +459,17 @@ public class MainActivity extends Activity {
         b.append(f, 0, f.lastIndexOf(".m")).append(':').append(new File(getFilesDir(), f).length() >> 20).append(',');
       return b.toString();
     }
+    @JavascriptInterface public void trOffline(String lines, String from, String to) { runOnUiThread(() -> translate(lines, from, to, false)); }
+    @JavascriptInterface public void trOnline(String lines, String from, String to) { runOnUiThread(() -> translate(lines, from, to, true)); }
+    @JavascriptInterface public void mtList() { mt("", 0); }
+    @JavascriptInterface public void mtGet(String lang) { mt(lang, 1); }
+    @JavascriptInterface public void mtDelete(String lang) { mt(lang, 2); }
+    @JavascriptInterface public void record(String lang) { runOnUiThread(() -> {
+      if (busy) return;
+      pendingLang = lang;
+      try { startActivityForResult(new Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE), 6); }
+      catch (android.content.ActivityNotFoundException e) { error(T("مفيش تطبيق كاميرا", "No camera app found")); }
+    }); }
     @JavascriptInterface public void addFont() { runOnUiThread(() -> startActivityForResult(
         new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 5)); }
     @JavascriptInterface public String fonts() {
@@ -442,7 +484,7 @@ public class MainActivity extends Activity {
       File[] all = fontDir().listFiles(); if (all != null) for (File f : all) if (f.getName().startsWith(id + "~")) f.delete();
     }
     @JavascriptInterface public String licenses() { try { return asset_text("licenses.txt"); } catch (IOException e) { return ""; } }
-    @JavascriptInterface public String version() { return "5.0"; }
+    @JavascriptInterface public String version() { return "6.0"; }
     @JavascriptInterface public void clearProject() { engine.execute(() -> { video().delete(); result().delete(); new File(getFilesDir(), "audio.f32").delete(); new File(getFilesDir(), "dub.wav").delete(); }); }
     @JavascriptInterface public String lastVideo() { return video().exists() ? Uri.fromFile(video()).toString() : ""; }
     @JavascriptInterface public void remove(String p) { engine.execute(() -> {
